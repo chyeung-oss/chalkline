@@ -6,6 +6,14 @@ import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
+  environments: {
+    client: {
+      build: {
+        outDir: "dist",
+        emptyOutDir: true,
+      },
+    },
+  },
   plugins: [
     tsconfigPaths(),
     tailwindcss(),
