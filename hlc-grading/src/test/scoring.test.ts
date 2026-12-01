@@ -122,6 +122,7 @@ describe("scoring rules", () => {
   });
   it("a re-quiz email uses the student number and names the quiz", () => {
     expect(requizAddress("230101")).toBe("230101@hlc.edu.hk");
+    expect(requizAddress("HLC230009")).toBe("HLC230009@hlc.edu.hk");
     expect(requizAddress("chan")).toBeNull();
     expect(requizMessage("Chapter 3 CQ")).toEqual({
       subject: "Re-quiz: Chapter 3 CQ",
@@ -131,5 +132,6 @@ describe("scoring rules", () => {
   it("teacher is identified by email", () => {
     expect(identityFromEmail("CHYeung@hlc.edu.hk").role).toBe("teacher");
     expect(identityFromEmail("123456@hlc.edu.hk")).toEqual({ role: "student", studentNumber: "123456" });
+    expect(identityFromEmail("HLC230009@hlc.edu.hk")).toEqual({ role: "student", studentNumber: "hlc230009" });
   });
 });

@@ -283,7 +283,7 @@ export function requizItems(assessments: Assessment[], students: Student[], map:
 
 export function requizAddress(studentNumber: string): string | null {
   const number = studentNumber.trim();
-  if (!/^\d+$/.test(number)) return null;
+  if (!/^(?:HLC\d+|\d+)$/i.test(number)) return null;
   return `${number}@hlc.edu.hk`;
 }
 
