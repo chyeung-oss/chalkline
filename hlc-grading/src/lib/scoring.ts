@@ -1,0 +1,322 @@
+// Pure grading rules. Every part (A1, A2, A3) is out of 200.
+
+export type Kind = "HW" | "SQ" | "CQ" | "DAILY" | "TERM" | "MOCK" | "FINAL1" | "FINAL2";
+export const KINDS = ["HW", "SQ", "CQ", "DAILY", "TERM", "MOCK", "FINAL1", "FINAL2"] as const satisfies readonly Kind[];
+export const TEST_KINDS = ["SQ", "CQ", "TERM", "MOCK", "FINAL1", "FINAL2"] as const satisfies readonly Kind[];
+export function isTestKind(kind: Kind): boolean {
+  return (TEST_KINDS as readonly string[]).includes(kind);
+}
+export const KIND_LABEL: Record<Kind, string> = {
+  HW: "Homework",
+  SQ: "Section quiz",
+  CQ: "Chapter quiz",
+  DAILY: "Daily performance",
+  TERM: "Term test",
+  MOCK: "Mock exam",
+  FINAL1: "Final exam P1",
+  FINAL2: "Final exam P2",
+};
+export const GRADES = ["A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D", "F"] as const;
+export type Grade = (typeof GRADES)[number];
+export const GRADE_VALUE: Record<Grade, number> = {
+  A: 100, "A-": 90, "B+": 80, B: 70, "B-": 60, "C+": 50, C: 40, "C-": 30, D: 20, F: 0,
+};
+export const CA_WEIGHTS = { HW: 30, SQ: 20, CQ: 30, MOCK: 10, DAILY: 10 } as const;
+
+export interface Assessment { id: string; kind: Kind; title: string; total: number | null; position: number; givenOn?: string | null }
+export interface Student { id: string; student_number: string; class_label: string; class_number: number; name: string }
+export interface Score { assessment_id: string; student_id: string; grade: string | null; score: number | null; absent: boolean; requiz_done: boolean }
+
+export type ScoreMap = Map<string, Score>; // key `${assessmentId}:${studentId}`
+export const key = (a: string, s: string) => `${a}:${s}`;
+export function buildScoreMap(scores: Score[]): ScoreMap {
+  const m: ScoreMap = new Map();
+  for (const s of scores) m.set(key(s.assessment_id, s.student_id), s);
+  return m;
+}
+
+export function isGrade(g: string | null | undefined): g is Grade {
+  return g != null && (GRADES as readonly string[]).includes(g);
+}
+
+/** Percentage 0-100, "ABS", or null when blank. */
+export function entryPct(a: Assessment, s: Score | undefined): number | "ABS" | null {
+  if (!s) return null;
+  if (a.kind === "HW") return isGrade(s.grade) ? GRADE_VALUE[s.grade] : null;
+  if (s.absent) return "ABS";
+  if (s.score == null || !a.total || a.total <= 0) return null;
+  return (Number(s.score) / Number(a.total)) * 100;
+}
+
+function avg(xs: number[]): number | null {
+  return xs.length ? xs.reduce((p, c) => p + c, 0) / xs.length : null;
+}
+
+export interface ComponentPart { pct: number | null; sat: number; absent: number }
+
+/** Average over the papers sat. An absence is not a score. A blank score is neither sat nor absent. */
+export function componentPart(list: Assessment[], studentId: string, map: ScoreMap): ComponentPart {
+  const vals: number[] = [];
+  let absent = 0;
+  for (const a of list) {
+    const s = map.get(key(a.id, studentId));
+    if (!s) continue;
+    if (s.absent) {
+      absent++;
+      continue;
+    }
+    const p = entryPct(a, s);
+    if (typeof p === "number") vals.push(p);
+  }
+  return { pct: avg(vals), sat: vals.length, absent };
+}
+
+/** Full weight times the share sat. Papers not entered yet are not in that share. */
+export function satWeight(base: number, sat: number, absent: number): number {
+  const counted = sat + absent;
+  return counted === 0 ? 0 : base * (sat / counted);
+}
+
+export interface ContinuousStanding {
+  sat: number;
+  counted: number;
+  absencePct: number | null;
+  underHalf: boolean;
+  a2: number | null;
+}
+
+/** Marks sat against the continuous-assessment weight that has a score or an absence. */
+export function continuousStanding(studentId: string, assessments: Assessment[], map: ScoreMap): ContinuousStanding {
+  const of = (k: Kind) => assessments.filter((a) => a.kind === k);
+  let sat = 0;
+  let counted = 0;
+  const parts = {} as Record<keyof typeof CA_WEIGHTS, ComponentPart>;
+  const weights = {} as Record<keyof typeof CA_WEIGHTS, number>;
+  for (const k of Object.keys(CA_WEIGHTS) as (keyof typeof CA_WEIGHTS)[]) {
+    const part = componentPart(of(k), studentId, map);
+    parts[k] = part;
+    weights[k] = satWeight(CA_WEIGHTS[k], part.sat, part.absent);
+    if (part.sat + part.absent === 0) continue;
+    counted += CA_WEIGHTS[k];
+    sat += weights[k];
+  }
+  const components = {
+    HW: parts.HW.pct, SQ: parts.SQ.pct, CQ: parts.CQ.pct, MOCK: parts.MOCK.pct, DAILY: parts.DAILY.pct,
+  };
+  return {
+    sat,
+    counted,
+    absencePct: counted === 0 ? null : ((counted - sat) / counted) * 100,
+    underHalf: counted > 0 && sat * 2 < counted,
+    a2: computeA2(components, weights),
+  };
+}
+
+export interface Websams {
+  a1: number | null; a2: number | null; a3: number | null; overall: number | null;
+  components: Record<keyof typeof CA_WEIGHTS, number | null>;
+}
+
+export function computeA2(
+  components: Record<keyof typeof CA_WEIGHTS, number | null>,
+  weights?: Partial<Record<keyof typeof CA_WEIGHTS, number>>,
+): number | null {
+  let earned = 0, available = 0;
+  for (const k of Object.keys(CA_WEIGHTS) as (keyof typeof CA_WEIGHTS)[]) {
+    const p = components[k];
+    const w = weights?.[k] ?? CA_WEIGHTS[k];
+    if (p == null || w <= 0) continue;
+    earned += (w * p) / 100;
+    available += w;
+  }
+  return available > 0 ? (earned / available) * 100 * 2 : null;
+}
+
+export function computeA3(p1: number | "ABS" | null, p2: number | "ABS" | null): number | null {
+  if (p1 == null && p2 == null) return null;
+  const v1 = typeof p1 === "number" ? p1 : 0;
+  if (p2 != null) return (0.65 * v1 + 0.35 * (typeof p2 === "number" ? p2 : 0)) * 2;
+  return v1 * 2;
+}
+
+export function computeOverall(a1: number | null, a2: number | null, a3: number | null): number | null {
+  if (a1 == null && a2 == null && a3 == null) return null;
+  return (a1 ?? 0) * 0.2 + (a2 ?? 0) * 0.4 + (a3 ?? 0) * 0.4;
+}
+
+export function computeWebsams(studentId: string, assessments: Assessment[], map: ScoreMap): Websams {
+  const of = (k: Kind) => assessments.filter((a) => a.kind === k).sort((x, y) => x.position - y.position);
+  const single = (k: Kind) => {
+    const a = of(k)[0];
+    return a ? entryPct(a, map.get(key(a.id, studentId))) : null;
+  };
+  const term = single("TERM");
+  const a1 = typeof term === "number" ? term * 2 : null;
+  const parts = {
+    HW: componentPart(of("HW"), studentId, map),
+    SQ: componentPart(of("SQ"), studentId, map),
+    CQ: componentPart(of("CQ"), studentId, map),
+    MOCK: componentPart(of("MOCK"), studentId, map),
+    DAILY: componentPart(of("DAILY"), studentId, map),
+  };
+  const components = {
+    HW: parts.HW.pct, SQ: parts.SQ.pct, CQ: parts.CQ.pct, MOCK: parts.MOCK.pct, DAILY: parts.DAILY.pct,
+  };
+  const weights = {
+    HW: satWeight(CA_WEIGHTS.HW, parts.HW.sat, parts.HW.absent),
+    SQ: satWeight(CA_WEIGHTS.SQ, parts.SQ.sat, parts.SQ.absent),
+    CQ: satWeight(CA_WEIGHTS.CQ, parts.CQ.sat, parts.CQ.absent),
+    MOCK: satWeight(CA_WEIGHTS.MOCK, parts.MOCK.sat, parts.MOCK.absent),
+    DAILY: satWeight(CA_WEIGHTS.DAILY, parts.DAILY.sat, parts.DAILY.absent),
+  };
+  const a2 = computeA2(components, weights);
+  const a3 = computeA3(single("FINAL1"), single("FINAL2"));
+  return { a1, a2, a3, overall: computeOverall(a1, a2, a3), components };
+}
+
+export interface Placement { studentId: string; rank: number; pct: number }
+
+/** Competition ranking; the 3rd-highest score is the cutoff (ties count); a pass also needs >= 50%. */
+export function top3(values: { studentId: string; pct: number }[]): Placement[] {
+  if (!values.length) return [];
+  const sorted = [...values].sort((a, b) => b.pct - a.pct);
+  const cutoff = sorted[Math.min(2, sorted.length - 1)]!.pct;
+  return sorted
+    .filter((v) => v.pct >= cutoff && v.pct >= 50)
+    .map((v) => ({ studentId: v.studentId, pct: v.pct, rank: 1 + sorted.filter((o) => o.pct > v.pct).length }));
+}
+
+export function assessmentTop3(a: Assessment, students: Student[], map: ScoreMap): Placement[] {
+  const vals: { studentId: string; pct: number }[] = [];
+  for (const s of students) {
+    const p = entryPct(a, map.get(key(a.id, s.id)));
+    if (typeof p === "number") vals.push({ studentId: s.id, pct: p });
+  }
+  return top3(vals);
+}
+
+export interface QuizAbsence { absent: number; sat: number; pct: number | null }
+
+/** SQ and CQ only. An absence counts. A blank score, or no row, does not count at all. */
+export function quizAbsence(assessments: Assessment[], studentId: string, map: ScoreMap): QuizAbsence {
+  let absent = 0;
+  let sat = 0;
+  for (const a of assessments) {
+    if (a.kind !== "SQ" && a.kind !== "CQ") continue;
+    const s = map.get(key(a.id, studentId));
+    if (!s || (!s.absent && s.score == null)) continue;
+    if (s.absent) absent++;
+    else sat++;
+  }
+  const counted = absent + sat;
+  return { absent, sat, pct: counted === 0 ? null : (absent / counted) * 100 };
+}
+
+export interface Stats { n: number; mean: number | null; sd: number | null; fail: number; absent: number }
+export function assessmentStats(a: Assessment, students: Student[], map: ScoreMap): Stats {
+  const vals: number[] = [];
+  let absent = 0;
+  for (const s of students) {
+    const p = entryPct(a, map.get(key(a.id, s.id)));
+    if (p === "ABS") absent++;
+    else if (typeof p === "number") vals.push(p);
+  }
+  const mean = avg(vals);
+  const sd = mean == null ? null : Math.sqrt(vals.reduce((p, v) => p + (v - mean) ** 2, 0) / vals.length);
+  return { n: vals.length, mean, sd, fail: vals.filter((v) => v < 50).length, absent };
+}
+
+/** Rank students by total top-3 placements across section and chapter quizzes. */
+export function leaderboard(assessments: Assessment[], students: Student[], map: ScoreMap) {
+  const counts = new Map<string, { sq: number; cq: number }>();
+  for (const s of students) counts.set(s.id, { sq: 0, cq: 0 });
+  for (const a of assessments) {
+    if (a.kind !== "SQ" && a.kind !== "CQ") continue;
+    for (const p of assessmentTop3(a, students, map)) {
+      const c = counts.get(p.studentId);
+      if (c) c[a.kind === "SQ" ? "sq" : "cq"]++;
+    }
+  }
+  const rows = [...counts.entries()]
+    .map(([studentId, c]) => ({ studentId, sq: c.sq, cq: c.cq, total: c.sq + c.cq }))
+    .filter((r) => r.total > 0)
+    .sort((a, b) => b.total - a.total);
+  return rows.map((r) => ({ ...r, rank: 1 + rows.filter((o) => o.total > r.total).length }));
+}
+
+export function homeworkACount(assessments: Assessment[], studentId: string, map: ScoreMap): number {
+  return assessments.filter((a) => {
+    const g = a.kind === "HW" ? map.get(key(a.id, studentId))?.grade : null;
+    return g === "A" || g === "A-";
+  }).length;
+}
+
+/** Change between the last two chapter quizzes; best is the largest gain. */
+export function bestImprovement(assessments: Assessment[], students: Student[], map: ScoreMap) {
+  const cqs = assessments.filter((a) => a.kind === "CQ").sort((x, y) => x.position - y.position);
+  const prev = cqs[cqs.length - 2], last = cqs[cqs.length - 1];
+  if (!prev || !last) return { prev: null, last: null, rows: [] as { studentId: string; from: number; to: number; delta: number }[] };
+  const rows: { studentId: string; from: number; to: number; delta: number }[] = [];
+  for (const s of students) {
+    const a = entryPct(prev, map.get(key(prev.id, s.id)));
+    const b = entryPct(last, map.get(key(last.id, s.id)));
+    if (typeof a === "number" && typeof b === "number") rows.push({ studentId: s.id, from: a, to: b, delta: b - a });
+  }
+  rows.sort((x, y) => y.delta - x.delta);
+  return { prev: prev.title, last: last.title, rows };
+}
+
+export interface RequizItem { assessmentId: string; title: string; kind: Kind; studentId: string; pct: number | "ABS"; done: boolean }
+export function requizItems(assessments: Assessment[], students: Student[], map: ScoreMap): RequizItem[] {
+  const out: RequizItem[] = [];
+  for (const a of [...assessments].sort((x, y) => x.position - y.position)) {
+    if (a.kind !== "SQ" && a.kind !== "CQ") continue;
+    for (const s of students) {
+      const sc = map.get(key(a.id, s.id));
+      const p = entryPct(a, sc);
+      if (p === "ABS" || (typeof p === "number" && p < 50))
+        out.push({ assessmentId: a.id, title: a.title, kind: a.kind, studentId: s.id, pct: p, done: !!sc?.requiz_done });
+    }
+  }
+  return out;
+}
+
+export function requizAddress(studentNumber: string): string | null {
+  const number = studentNumber.trim();
+  if (!/^\d+$/.test(number)) return null;
+  return `${number}@hlc.edu.hk`;
+}
+
+export function requizMessage(title: string) {
+  return {
+    subject: `Re-quiz: ${title}`,
+    text: `Please come find your teacher for a re-quiz on ${title}.`,
+  };
+}
+
+export const TEACHER_EMAIL = "chyeung@hlc.edu.hk";
+export function identityFromEmail(email: string | null | undefined) {
+  const e = (email ?? "").trim().toLowerCase();
+  if (e === TEACHER_EMAIL) return { role: "teacher" as const, studentNumber: null };
+  return { role: "student" as const, studentNumber: e.split("@")[0] ?? "" };
+}
+
+/** Parse pasted roster lines: student number, class, class number, name (tab or comma separated). */
+export function parseRoster(text: string) {
+  const rows: { student_number: string; class_label: string; class_number: number; name: string }[] = [];
+  const errors: string[] = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return;
+    const parts = line.split(/\t|,/).map((p) => p.trim());
+    const [num, cls, cno, ...rest] = parts;
+    const name = rest.join(" ").trim();
+    const n = Number(cno);
+    if (!num || !cls || !Number.isInteger(n) || !name) {
+      if (i === 0 && !/^\d/.test(num ?? "")) return; // header row
+      errors.push(`Line ${i + 1}: "${line.trim()}"`);
+      return;
+    }
+    rows.push({ student_number: num, class_label: cls, class_number: n, name });
+  });
+  return { rows, errors };
+}

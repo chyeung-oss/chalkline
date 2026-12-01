@@ -1,0 +1,124 @@
+import { createFileRoute, getRouteApi, Link, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Eye, EyeOff, LogOut } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { identityFromEmail } from "@/lib/scoring";
+import { AppStateProvider, useAppState } from "@/lib/app-state";
+import { getRoster, listClasses } from "@/lib/grading.functions";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+export const Route = createFileRoute("/_authenticated")({
+  ssr: false,
+  beforeLoad: async () => {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) throw redirect({ to: "/auth" });
+    const email = data.user.email ?? "";
+    return { email, role: identityFromEmail(email).role };
+  },
+  component: Layout,
+});
+
+const api = getRouteApi("/_authenticated");
+
+function Layout() {
+  const { email, role } = api.useRouteContext();
+  return (
+    <AppStateProvider role={role} email={email}>
+      <Shell />
+    </AppStateProvider>
+  );
+}
+
+function Shell() {
+  const { role, email, classId, setClassId, previewStudentId, setPreviewStudentId } = useAppState();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const listFn = useServerFn(listClasses);
+  const rosterFn = useServerFn(getRoster);
+  const classes = useQuery({ queryKey: ["classes"], queryFn: () => listFn(), enabled: role === "teacher" });
+  const roster = useQuery({
+    queryKey: ["roster", classId],
+    queryFn: () => rosterFn({ data: { classId: classId! } }),
+    enabled: role === "teacher" && !!classId,
+  });
+
+  useEffect(() => {
+    const first = classes.data?.[0];
+    if (!classId && first) setClassId(first.id);
+  }, [classes.data, classId, setClassId]);
+
+  async function signOut() {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
+
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const teacherOnlyPath = path === "/entry" || path.startsWith("/classes/");
+  useEffect(() => {
+    if (role !== "teacher" && teacherOnlyPath) navigate({ to: "/dashboard", replace: true });
+  }, [role, teacherOnlyPath, navigate]);
+
+  const links = role === "teacher"
+    ? [
+        { to: "/entry", label: "Data Entry" },
+        { to: "/dashboard", label: "Dashboard" },
+        { to: "/honors", label: "Honors" },
+        { to: "/requiz", label: "Re-quiz" },
+        { to: "/classes/new", label: "Add class" },
+      ] as const
+    : [
+        { to: "/dashboard", label: "My dashboard" },
+        { to: "/honors", label: "Honors" },
+        { to: "/requiz", label: "Re-quiz" },
+      ] as const;
+
+  const noClass = role === "teacher" && classes.data?.length === 0;
+
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
+        <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-6 py-2">
+          <Link to="/" className="shrink-0 font-serif text-lg font-semibold text-primary">HLC Grading</Link>
+          <nav className="flex flex-wrap items-center gap-1">
+            {links.map((l) => (
+              <Link key={l.to} to={l.to} className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                activeProps={{ className: "bg-accent font-medium text-accent-foreground" }}>{l.label}</Link>
+            ))}
+          </nav>
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            {role === "teacher" && (
+              <Select value={classId ?? ""} onValueChange={(v) => { setClassId(v); setPreviewStudentId(null); }}>
+                <SelectTrigger className="h-8 w-40" aria-label="Class"><SelectValue placeholder={noClass ? "No class yet" : "Choose a class"} /></SelectTrigger>
+                <SelectContent>{classes.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
+              </Select>
+            )}
+            <span className="hidden text-xs text-muted-foreground xl:inline">{email}</span>
+            <Button variant="ghost" size="sm" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
+          </div>
+        </div>
+        {role === "teacher" && classId && (
+          <div className={previewStudentId ? "border-t bg-warning-soft" : "border-t bg-muted/60"}>
+            <div className="mx-auto flex min-h-10 max-w-7xl flex-wrap items-center gap-3 px-6 py-2 text-sm">
+              {previewStudentId ? <Eye className="size-4" /> : <EyeOff className="size-4 text-muted-foreground" />}
+              <span className="text-muted-foreground">Student view preview</span>
+              <Select value={previewStudentId ?? "off"} onValueChange={(v) => setPreviewStudentId(v === "off" ? null : v)}>
+                <SelectTrigger className="h-8 w-72 bg-card" aria-label="Preview as student"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="off">Off — teacher view</SelectItem>
+                  {roster.data?.map((s) => <SelectItem key={s.id} value={s.id}>{s.class_number}. {s.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {previewStudentId && <span className="text-xs">Dashboard, Honors and Re-quiz now show this student's screen.</span>}
+            </div>
+          </div>
+        )}
+      </header>
+      <main className="mx-auto max-w-7xl px-6 py-8"><Outlet /></main>
+    </div>
+  );
+}

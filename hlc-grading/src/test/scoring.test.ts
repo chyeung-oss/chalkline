@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, identityFromEmail, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, buildScoreMap, type Assessment, type Score } from "@/lib/scoring";
+
+describe("scoring rules", () => {
+  it("perfect homework-only term gives A2 = 200", () => {
+    expect(computeA2({ HW: 100, SQ: null, CQ: null, MOCK: null, DAILY: null })).toBe(200);
+  });
+  it("A2 normalises by available weight", () => {
+    // HW 100 (30), CQ 50 (30) => earned 45 / 60 = 75% => 150
+    expect(computeA2({ HW: 100, SQ: null, CQ: 50, MOCK: null, DAILY: null })).toBeCloseTo(150);
+  });
+  it("A3 uses 65/35 when paper 2 is filled, paper 1 alone otherwise", () => {
+    expect(computeA3(80, 60)).toBeCloseTo((0.65 * 80 + 0.35 * 60) * 2);
+    expect(computeA3(80, null)).toBe(160);
+  });
+  it("overall is 0.2 A1 + 0.4 A2 + 0.4 A3", () => {
+    expect(computeOverall(100, 150, 200)).toBeCloseTo(20 + 60 + 80);
+  });
+  it("homework map", () => {
+    expect(GRADE_VALUE["A-"]).toBe(90);
+    expect(GRADE_VALUE["C+"]).toBe(50);
+    expect(GRADE_VALUE.F).toBe(0);
+  });
+  it("top 3 uses competition ranking with ties at the cutoff, and needs 50%", () => {
+    const r = top3([
+      { studentId: "a", pct: 90 }, { studentId: "b", pct: 90 }, { studentId: "c", pct: 80 },
+      { studentId: "d", pct: 80 }, { studentId: "e", pct: 70 },
+    ]);
+    expect(r.map((p) => [p.studentId, p.rank])).toEqual([["a", 1], ["b", 1], ["c", 3], ["d", 3]]);
+    expect(top3([{ studentId: "x", pct: 40 }])).toEqual([]);
+  });
+  it("keeps the sat average and reduces that part's weight by the share sat", () => {
+    const as: Assessment[] = [1, 2, 3, 4].map((i) => ({ id: `c${i}`, kind: "CQ" as const, title: "", total: i === 2 ? 80 : 100, position: i }));
+    const row = (assessment_id: string, score: number | null, absent: boolean): Score => ({ assessment_id, student_id: "s", grade: null, score, absent, requiz_done: false });
+    const map = buildScoreMap([row("c1", 78, false), row("c2", 68, false), row("c3", null, true)]);
+    const part = componentPart(as, "s", map);
+    expect(part.pct).toBeCloseTo((78 + 85) / 2);
+    expect(part).toMatchObject({ sat: 2, absent: 1 });
+    expect(satWeight(30, part.sat, part.absent)).toBe(20);
+    expect(satWeight(30, 4, 0)).toBe(30);
+  });
+  it("a homework absence reduces the weight and a missing grade does not", () => {
+    const as: Assessment[] = [1, 2, 3].map((i) => ({ id: `h${i}`, kind: "HW" as const, title: "", total: null, position: i }));
+    const map = buildScoreMap([
+      { assessment_id: "h1", student_id: "s", grade: "A", score: null, absent: false, requiz_done: false },
+      { assessment_id: "h2", student_id: "s", grade: null, score: null, absent: true, requiz_done: false },
+      { assessment_id: "h3", student_id: "s", grade: null, score: null, absent: false, requiz_done: false },
+    ]);
+    const part = componentPart(as, "s", map);
+    expect(part.pct).toBe(100);
+    expect(part).toMatchObject({ sat: 1, absent: 1 });
+    expect(satWeight(30, part.sat, part.absent)).toBe(15);
+  });
+  it("labels continuous assessment absent only under half the marks sat", () => {
+    const papers: Assessment[] = [
+      { id: "cq1", kind: "CQ", title: "", total: 100, position: 1 },
+      { id: "cq2", kind: "CQ", title: "", total: 100, position: 2 },
+      { id: "cq3", kind: "CQ", title: "", total: 100, position: 3 },
+      { id: "blank", kind: "SQ", title: "", total: 100, position: 4 },
+    ];
+    const row = (assessment_id: string, score: number | null, absent: boolean): Score => ({ assessment_id, student_id: "s", grade: null, score, absent, requiz_done: false });
+    const satTwo = buildScoreMap([row("cq1", 78, false), row("cq2", 85, false), row("cq3", null, true)]);
+    const half = continuousStanding("s", papers, satTwo);
+    expect(half.sat).toBe(20);
+    expect(half.counted).toBe(30);
+    expect(half.underHalf).toBe(false);
+    const satOne = buildScoreMap([row("cq1", 78, false), row("cq2", null, true), row("cq3", null, true)]);
+    const below = continuousStanding("s", papers, satOne);
+    expect(below.sat).toBe(10);
+    expect(below.counted).toBe(30);
+    expect(below.underHalf).toBe(true);
+    expect(below.absencePct).toBeCloseTo((20 / 30) * 100);
+  });
+  it("CHAN's chapter quizzes use weight 20 and the report card follows", () => {
+    const papers: Assessment[] = [
+      ["h1", "HW", null], ["h2", "HW", null], ["h3", "HW", null], ["h4", "HW", null],
+      ["sq1", "SQ", 100], ["sq2", "SQ", 50], ["sq3", "SQ", 40], ["sq4", "SQ", 30], ["sq5", "SQ", 100],
+      ["cq1", "CQ", 100], ["cq2", "CQ", 80], ["cq3", "CQ", 60],
+      ["mock", "MOCK", 100], ["term", "TERM", 100], ["f1", "FINAL1", 100], ["f2", "FINAL2", 100],
+    ].map(([id, kind, total], position) => ({ id: id as string, kind: kind as Assessment["kind"], title: id as string, total: total as number | null, position }));
+    const score = (assessment_id: string, score: number | null, absent = false, grade: string | null = null): Score => ({ assessment_id, student_id: "s", grade, score, absent, requiz_done: false });
+    const map = buildScoreMap([
+      score("h1", null, false, "A-"), score("h2", null, false, "A"), score("h3", null, false, "B+"), score("h4", null, false, "A"),
+      score("sq1", 90), score("sq2", 46), score("sq3", 22), score("sq4", 27), score("sq5", 76),
+      score("cq1", 78), score("cq2", 68), score("cq3", null, true),
+      score("mock", 88), score("term", 82),
+    ]);
+    const mark = computeWebsams("s", papers, map);
+    expect(mark.components.CQ).toBeCloseTo(81.5);
+    expect(mark.a1).toBe(164);
+    expect(mark.a3).toBeNull();
+    expect(mark.a2).toBeCloseTo((27.75 + 16.12 + 16.3 + 8.8) / 80 * 200);
+    expect(mark.overall).toBeCloseTo(164 * 0.2 + (mark.a2 ?? 0) * 0.4);
+  });
+  it("quiz absence counts an absence and ignores a blank score", () => {
+    const as: Assessment[] = [
+      { id: "sq1", kind: "SQ", title: "", total: 100, position: 1 },
+      { id: "sq2", kind: "SQ", title: "", total: 100, position: 2 },
+      { id: "cq", kind: "CQ", title: "", total: 100, position: 3 },
+      { id: "hw", kind: "HW", title: "", total: null, position: 4 },
+      { id: "term", kind: "TERM", title: "", total: 100, position: 5 },
+    ];
+    const row = (assessment_id: string, score: number | null, absent: boolean) => ({ assessment_id, student_id: "s", grade: null, score, absent, requiz_done: false });
+    const map = buildScoreMap([
+      row("sq1", null, true),
+      row("sq2", null, false),
+      row("cq", 0, false),
+      row("hw", null, true),
+      row("term", null, true),
+    ]);
+    expect(quizAbsence(as, "s", map)).toEqual({ absent: 1, sat: 1, pct: 50 });
+    expect(quizAbsence([], "s", map)).toEqual({ absent: 0, sat: 0, pct: null });
+  });
+  it("A and A- both count as homework A", () => {
+    const as: Assessment[] = [1, 2, 3].map((i) => ({ id: `h${i}`, kind: "HW", title: "", total: null, position: i }));
+    const map = buildScoreMap([
+      { assessment_id: "h1", student_id: "s", grade: "A", score: null, absent: false, requiz_done: false },
+      { assessment_id: "h2", student_id: "s", grade: "A-", score: null, absent: false, requiz_done: false },
+      { assessment_id: "h3", student_id: "s", grade: "B+", score: null, absent: false, requiz_done: false },
+    ]);
+    expect(homeworkACount(as, "s", map)).toBe(2);
+  });
+  it("a re-quiz email uses the student number and names the quiz", () => {
+    expect(requizAddress("230101")).toBe("230101@hlc.edu.hk");
+    expect(requizAddress("chan")).toBeNull();
+    expect(requizMessage("Chapter 3 CQ")).toEqual({
+      subject: "Re-quiz: Chapter 3 CQ",
+      text: "Please come find your teacher for a re-quiz on Chapter 3 CQ.",
+    });
+  });
+  it("teacher is identified by email", () => {
+    expect(identityFromEmail("CHYeung@hlc.edu.hk").role).toBe("teacher");
+    expect(identityFromEmail("123456@hlc.edu.hk")).toEqual({ role: "student", studentNumber: "123456" });
+  });
+});

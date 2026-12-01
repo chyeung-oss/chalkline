@@ -1,0 +1,172 @@
+import { useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useView } from "@/lib/app-state";
+import { PaperFilter } from "@/components/paper-filter";
+import { AssessmentName, Empty, PageHeader, RankBadge, Section, fmt, tableCls } from "@/components/portal";
+import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
+import { paperGroup, visiblePapers } from "@/lib/paper-filter";
+import { KIND_LABEL, type Kind } from "@/lib/scoring";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authenticated/honors")({
+  head: () => ({ meta: [{ title: "Honors · HLC Grading Portal" }, { name: "description", content: "Paper statistics and the top 3 names for each quiz." }] }),
+  component: HonorsPage,
+});
+
+type Stat = { n: number; mean: number | null; sd: number | null; fail: number; absent: number };
+type Top = { rank: number; name: string; isMe?: boolean; pct?: number };
+
+function Board({ rows }: { rows: { rank: number; name: string; total: number; isMe?: boolean }[] }) {
+  const top = rows.filter((r) => r.rank <= 3);
+  return (
+    <Section title="Placement leaderboard" note="How many quiz top-3 places each student has">
+      {top.length === 0 ? <Empty>No placements yet.</Empty> : (
+        <ol className="divide-y">
+          {top.map((r, i) => (
+            <li key={i} className={cn("flex items-center gap-4 py-3", r.isMe && "text-primary")}>
+              <RankBadge rank={r.rank} />
+              <span className="flex-1 font-medium">{r.name}{r.isMe ? " (you)" : ""}</span>
+              <span className="font-serif text-xl font-semibold">{r.total}</span>
+              <span className="w-24 text-xs text-muted-foreground">placement{r.total === 1 ? "" : "s"}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Section>
+  );
+}
+
+function StatsTable({ rows }: { rows: { id: string; title: string; kind: Kind; stats: Stat }[] }) {
+  if (rows.length === 0) return <Empty>No papers yet.</Empty>;
+  return (
+    <div className="overflow-x-auto">
+      <table className={tableCls}>
+        <thead>
+          <tr>
+            <th>Paper</th>
+            <th className="text-right">Mean</th>
+            <th className="text-right">SD</th>
+            <th className="text-right">Sat</th>
+            <th className="text-right">Fail</th>
+            <th className="text-right">Absent</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr key={p.id}>
+              <td><AssessmentName name={p.title} kind={p.kind} /></td>
+              <td className="text-right font-medium">{p.stats.mean == null ? "—" : `${fmt(p.stats.mean)}%`}</td>
+              <td className="text-right">{fmt(p.stats.sd)}</td>
+              <td className="text-right">{p.stats.n}</td>
+              <td className={cn("text-right", p.stats.fail > 0 && "font-medium text-destructive")}>{p.stats.fail}</td>
+              <td className={cn("text-right", p.stats.absent > 0 && "font-medium text-warning")}>{p.stats.absent}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function QuizCards({ quizzes }: { quizzes: { id: string; title: string; kind: Kind; stats: Stat; top3: Top[] }[] }) {
+  if (quizzes.length === 0) return <Empty>No quizzes yet.</Empty>;
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      {quizzes.map((q) => (
+        <article key={q.id} className="rounded-md border bg-background p-4">
+          <AssessmentName name={q.title} kind={q.kind} />
+          <dl className="mt-3 grid grid-cols-5 gap-2 text-center text-xs">
+            {[["Mean", q.stats.mean == null ? "—" : `${fmt(q.stats.mean, 0)}%`], ["SD", fmt(q.stats.sd, 0)], ["Sat", q.stats.n], ["Fail", q.stats.fail], ["Absent", q.stats.absent]].map(([l, x]) => (
+              <div key={String(l)} className="rounded-md bg-muted px-1 py-2">
+                <dd className="font-serif text-lg font-semibold">{x}</dd>
+                <dt className="text-muted-foreground">{l}</dt>
+              </div>
+            ))}
+          </dl>
+          <h3 className="mt-4 text-xs font-medium uppercase tracking-wide text-muted-foreground">Top 3</h3>
+          {q.top3.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nobody at 50% or above yet.</p> : (
+            <ol className="mt-2 space-y-1.5">
+              {q.top3.map((p, i) => (
+                <li key={i} className={cn("flex items-center gap-2 text-sm", p.isMe && "font-semibold text-primary")}>
+                  <RankBadge rank={p.rank} />
+                  <span className="flex-1">{p.name}{p.isMe ? " (you)" : ""}</span>
+                  {p.pct != null && <span className="text-muted-foreground">{p.pct.toFixed(0)}%</span>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+const EXAM: Kind[] = ["TERM", "MOCK", "FINAL1", "FINAL2"];
+
+function HonorsPage() {
+  const q = useView();
+  if (q.isPending) return <><PageHeader title="Honors" /><Empty>Loading…</Empty></>;
+  if (q.isError) return <><PageHeader title="Honors" /><Empty>Could not load honors. Please refresh.</Empty></>;
+  const v = q.data;
+  if (v.role === "teacher") return <TeacherHonors v={v} />;
+  if (v.role === "student") return <StudentHonors v={v} />;
+  return <><PageHeader title="Honors" /><NonDataState v={v} /></>;
+}
+
+function TeacherHonors({ v }: { v: TeacherView }) {
+  const exams = v.major.filter((m) => EXAM.includes(m.kind));
+  const quizzes = [...v.sq, ...v.cq];
+  return (
+    <div className="space-y-6">
+      <PageHeader title={`Honors · ${v.cls.name} ${v.cls.term}`} subtitle="Paper statistics, then the top 3 for each quiz." />
+      <Section title="Exam papers" note="Mean and spread. Fail is under 50%.">
+        <StatsTable rows={exams} />
+      </Section>
+      <Section title="Quizzes" note={`${KIND_LABEL.SQ} and ${KIND_LABEL.CQ}. Top 3 includes ties at the cutoff, and a mark of at least 50%.`}>
+        <QuizCards quizzes={quizzes} />
+      </Section>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Board rows={v.board} />
+        <Section title="Best improvement" note={v.improvement.prev ? `${v.improvement.prev} → ${v.improvement.last}` : "Needs two chapter quizzes"}>
+          {!v.improvement.prev ? <Empty>Needs at least two chapter quizzes with scores.</Empty> : v.improvement.rows.length === 0 ? <Empty>No students with both scores yet.</Empty> : (
+            <div className="overflow-x-auto">
+              <table className={tableCls}>
+                <thead><tr><th>Name</th><th className="text-right">From</th><th className="text-right">To</th><th className="text-right">Change</th></tr></thead>
+                <tbody>{v.improvement.rows.slice(0, 8).map((r, i) => (
+                  <tr key={r.studentId} className={i === 0 ? "bg-accent/60" : ""}>
+                    <td className="font-medium">{r.name}</td>
+                    <td className="text-right">{r.from.toFixed(0)}%</td>
+                    <td className="text-right">{r.to.toFixed(0)}%</td>
+                    <td className={cn("text-right font-semibold", r.delta > 0 ? "text-success" : r.delta < 0 && "text-destructive")}>{r.delta > 0 ? "+" : ""}{r.delta.toFixed(0)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+        </Section>
+      </div>
+    </div>
+  );
+}
+
+function StudentHonors({ v }: { v: StudentView }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const listed = v.papers.filter((p) => p.kind !== "HW");
+  const shown = new Set(visiblePapers(listed.map((p) => ({ ...p, group: paperGroup(p.kind) })), selected).map((p) => p.id));
+  const exams = listed.filter((p) => EXAM.includes(p.kind) && shown.has(p.id));
+  const byId = new Map(v.papers.map((p) => [p.id, p]));
+  const quizzes = [...v.sq, ...v.cq].filter((q) => shown.has(q.id)).map((q) => ({ ...q, stats: byId.get(q.id)?.stats ?? { n: 0, mean: null, sd: null, fail: 0, absent: 0 } }));
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. Statistics for the class, and the top 3 names for each quiz.`} actions={<StudentClassPicker v={v} />} />
+      <PaperFilter selected={selected} onSelected={setSelected} hint="The placement leaderboard stays for the whole term." />
+      <Section title="Exam papers" note="Class figures only. Individual scores stay on your dashboard.">
+        {listed.some((p) => EXAM.includes(p.kind)) && exams.length === 0 ? <Empty>No exam papers match this choice.</Empty> : <StatsTable rows={exams} />}
+      </Section>
+      <Section title="Quizzes" note="Top 3 names. Scores of other students are not shown.">
+        {listed.some((p) => p.kind === "SQ" || p.kind === "CQ") && quizzes.length === 0 ? <Empty>No quizzes match this choice.</Empty> : <QuizCards quizzes={quizzes} />}
+      </Section>
+      <Board rows={v.board} />
+    </div>
+  );
+}

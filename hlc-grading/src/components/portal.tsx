@@ -1,0 +1,65 @@
+import type { ReactNode } from "react";
+import { KIND_LABEL, type Kind } from "@/lib/scoring";
+import { cn } from "@/lib/utils";
+
+export function AssessmentName({ name, kind, align = "start" }: { name: string; kind: Kind; align?: "start" | "end" }) {
+  return (
+    <span className={cn("inline-flex min-w-0 flex-col leading-tight normal-case", align === "end" && "items-end text-right")}>
+      <span className="font-medium">{name}</span>
+      <span className="text-[11px] font-normal tracking-normal text-muted-foreground">{KIND_LABEL[kind]}</span>
+    </span>
+  );
+}
+
+export function fmt(v: number | string | null | undefined, digits = 1) {
+  if (v == null) return "—";
+  if (typeof v === "string") return v;
+  return v.toFixed(digits);
+}
+
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b pb-4">
+      <div className="min-w-0">
+        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function Section({ title, note, children, className }: { title: string; note?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cn("rounded-lg border bg-card p-5 shadow-xs", className)}>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {note && <span className="text-xs text-muted-foreground">{note}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="rounded-md border border-dashed bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">{children}</p>;
+}
+
+export function Mark({ v, total }: { v: number | "ABS" | null; total?: number | null }) {
+  if (v == null) return <span className="text-muted-foreground">—</span>;
+  if (v === "ABS") return <span className="font-medium text-warning">ABS</span>;
+  return (
+    <span className={cn(v < 50 && "font-medium text-destructive")}>
+      {v.toFixed(0)}%{total ? <span className="ml-1 text-xs text-muted-foreground">/{total}</span> : null}
+    </span>
+  );
+}
+
+export function RankBadge({ rank }: { rank: number }) {
+  return (
+    <span className={cn("inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold",
+      rank === 1 ? "bg-gold text-foreground" : "bg-secondary text-secondary-foreground")}>{rank}</span>
+  );
+}
+
+export const tableCls = "w-full text-[15px] leading-6 [&_th]:border-b [&_th]:px-3 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground [&_td]:border-b [&_td]:px-3 [&_td]:py-2.5 [&_tr:last-child_td]:border-b-0";
