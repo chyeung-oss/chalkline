@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Eye, EyeOff, LogOut } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { portalRoleFromUser } from "@/lib/scoring";
+import { markUnknownAccount } from "@/lib/unknown-account";
 import { AppStateProvider, useAppState } from "@/lib/app-state";
 import { getRoster, listClasses } from "@/lib/grading.functions";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,12 @@ export const Route = createFileRoute("/_authenticated")({
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
     const identity = portalRoleFromUser(data.user);
-    return { email: data.user.email ?? "", role: identity.role === "teacher" ? "teacher" as const : "student" as const };
+    if (identity.role === "none") {
+      await supabase.auth.signOut();
+      markUnknownAccount();
+      throw redirect({ to: "/auth" });
+    }
+    return { email: data.user.email ?? "", role: identity.role };
   },
   component: Layout,
 });

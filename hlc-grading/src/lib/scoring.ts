@@ -337,15 +337,25 @@ export function rosterRowMatchesSession(studentNumber: string, sessionEmail: str
   return school != null && school === sessionEmail.trim().toLowerCase();
 }
 
+export function signedInWithGoogle(user: {
+  app_metadata?: object | null;
+  identities?: { provider?: string }[] | null;
+} | null | undefined): boolean {
+  const meta = user?.app_metadata;
+  if (meta && "provider" in meta && meta.provider === "google") return true;
+  if (meta && "providers" in meta && Array.isArray(meta.providers) && meta.providers.includes("google")) return true;
+  return (user?.identities ?? []).some((identity) => identity.provider === "google");
+}
+
 export function portalRole(
   email: string | null | undefined,
-  auth: { appRole?: unknown; emailVerified?: unknown },
+  auth: { appRole?: unknown; emailVerified?: unknown; google?: boolean },
 ) {
   const none = { role: "none" as const, studentNumber: null };
   if (auth.emailVerified !== true) return none;
   const parsed = parseSchoolEmail(email);
   if (parsed.kind === "teacher") {
-    if (auth.appRole !== "teacher") return none;
+    if (auth.appRole !== "teacher" && auth.google !== true) return none;
     return { role: "teacher" as const, studentNumber: null };
   }
   if (parsed.kind === "student") return { role: "student" as const, studentNumber: parsed.studentNumber };
@@ -361,10 +371,12 @@ export function portalRoleFromUser(user: {
   email?: string | null;
   email_confirmed_at?: string | null;
   app_metadata?: object | null;
+  identities?: { provider?: string }[] | null;
 } | null | undefined) {
   return portalRole(user?.email, {
     appRole: roleClaim(user?.app_metadata),
     emailVerified: Boolean(user?.email_confirmed_at),
+    google: signedInWithGoogle(user),
   });
 }
 

@@ -4,10 +4,10 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { GRADES, KINDS, parseRoster, portalRole, requizAddress, requizItems, requizMessage, rosterRowMatchesSession, type Kind } from "./scoring";
 
-type Caller = { email: string; appRole: unknown; emailVerified: boolean };
+type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
 
 function who(caller: Caller) {
-  return portalRole(caller.email, { appRole: caller.appRole, emailVerified: caller.emailVerified });
+  return portalRole(caller.email, { appRole: caller.appRole, emailVerified: caller.emailVerified, google: caller.google });
 }
 function mustTeach(caller: Caller) {
   if (who(caller).role !== "teacher") throw new Error("Only the teacher can do this.");

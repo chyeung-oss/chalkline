@@ -2,18 +2,17 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { parseSchoolEmail } from "@/lib/scoring";
+import { portalRoleFromUser } from "@/lib/scoring";
+import { takeUnknownAccount } from "@/lib/unknown-account";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Sign in · HLC Grading Portal" },
-      { name: "description", content: "Sign in with your school Gmail to see grades and records." },
+      { name: "description", content: "Sign in with the school Google account already open in this browser." },
       { property: "og:title", content: "Sign in · HLC Grading Portal" },
-      { property: "og:description", content: "Sign in with your school email to see grades and records." },
+      { property: "og:description", content: "Sign in with the school Google account already open in this browser." },
     ],
   }),
   component: AuthPage,
@@ -21,39 +20,37 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [denied, setDenied] = useState(false);
 
   useEffect(() => {
+    if (takeUnknownAccount()) setDenied(true);
     let cancel = false;
-    void supabase.auth.getUser().then(({ data }) => {
-      if (!cancel && data.user) void navigate({ to: "/", replace: true });
+    void supabase.auth.getUser().then(async ({ data }) => {
+      if (cancel || !data.user) return;
+      if (portalRoleFromUser(data.user).role === "none") {
+        await supabase.auth.signOut();
+        if (!cancel) setDenied(true);
+        return;
+      }
+      void navigate({ to: "/", replace: true });
     });
     return () => {
       cancel = true;
     };
   }, [navigate]);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const schoolEmail = email.trim();
-    if (parseSchoolEmail(schoolEmail).kind === "none") {
-      toast.error("Use your school address at hlc.edu.hk.");
-      return;
-    }
+  async function signInWithGoogle() {
     setBusy(true);
-    try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: schoolEmail,
-        options: { emailRedirectTo: window.location.origin, shouldCreateUser: true },
-      });
-      if (error) {
-        toast.error(error.message);
-        return;
-      }
-      setSent(true);
-    } finally {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin,
+        queryParams: { hd: "hlc.edu.hk" },
+      },
+    });
+    if (error) {
+      toast.error(error.message);
       setBusy(false);
     }
   }
@@ -66,25 +63,20 @@ function AuthPage() {
           <h1 className="text-5xl font-semibold leading-tight">Grading Portal</h1>
           <p className="mt-4 max-w-md text-lg opacity-85">Scores, WebSAMS marks, honors and re-quizzes for every class, in one calm place.</p>
         </div>
-        <div className="text-xs opacity-60">Sign in with your school Gmail.</div>
+        <div className="text-xs opacity-60">Sign in with the Google account already open in this browser.</div>
       </div>
       <div className="flex items-center justify-center bg-background p-8">
         <div className="w-full max-w-sm">
           <h2 className="text-2xl font-semibold">Sign in</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Use your school Gmail. No password. Students use their HLC number, for example HLC230009@hlc.edu.hk. The teacher uses chyeung@hlc.edu.hk.</p>
-          {sent ? (
-            <div className="mt-6 rounded-md border bg-accent p-4 text-sm text-accent-foreground">
-              Check <b>{email}</b> and open the sign-in link. That email is how the portal knows who you are.
-            </div>
-          ) : (
-            <form id="hlc-signin" data-no-reload="" onSubmit={submit} className="mt-6 space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="email">School Gmail</Label>
-                <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" placeholder="HLC230009@hlc.edu.hk" />
-              </div>
-              <Button type="submit" className="w-full" disabled={busy}>{busy ? "Sending link…" : "Email me a sign-in link"}</Button>
-            </form>
-          )}
+          <p className="mt-1 text-sm text-muted-foreground">
+            Use the school Gmail already signed in on this browser. The teacher is chyeung@hlc.edu.hk. A student is their HLC number, for example HLC230009@hlc.edu.hk.
+          </p>
+          {denied ? (
+            <p className="mt-6 text-sm text-muted-foreground">This Google account is not on the class list.</p>
+          ) : null}
+          <Button type="button" className="mt-6 w-full" disabled={busy} onClick={() => void signInWithGoogle()}>
+            {busy ? "Opening Google…" : "Sign in with Google"}
+          </Button>
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { createMiddleware } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
+import { signedInWithGoogle } from "@/lib/scoring";
 import { PUBLIC_SUPABASE_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from "./public-env";
 import type { Database } from "./types";
 
@@ -36,6 +37,7 @@ export const requireSupabaseAuth = createMiddleware({ type: "function" }).server
       email: user.email,
       appRole: user.app_metadata["role"],
       emailVerified: user.email_confirmed_at != null,
+      google: signedInWithGoogle(user),
     },
   });
 });

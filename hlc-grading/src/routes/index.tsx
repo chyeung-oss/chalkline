@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { portalRoleFromUser } from "@/lib/scoring";
+import { markUnknownAccount } from "@/lib/unknown-account";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -17,13 +18,19 @@ function HomePage() {
   const navigate = useNavigate();
   useEffect(() => {
     let cancel = false;
-    void supabase.auth.getUser().then(({ data }) => {
+    void supabase.auth.getUser().then(async ({ data }) => {
       if (cancel) return;
       if (!data.user) {
         void navigate({ to: "/auth", replace: true });
         return;
       }
       const role = portalRoleFromUser(data.user).role;
+      if (role === "none") {
+        await supabase.auth.signOut();
+        markUnknownAccount();
+        if (!cancel) void navigate({ to: "/auth", replace: true });
+        return;
+      }
       void navigate({ to: role === "teacher" ? "/entry" : "/dashboard", replace: true });
     });
     return () => {

@@ -141,6 +141,8 @@ describe("scoring rules", () => {
     expect(portalRole("CHYeung@hlc.edu.hk", teacher).role).toBe("teacher");
     expect(portalRole("chyeung@hlc.edu.hk", { appRole: "teacher", emailVerified: false }).role).toBe("none");
     expect(portalRole("chyeung@hlc.edu.hk", { appRole: "authenticated", emailVerified: true }).role).toBe("none");
+    expect(portalRole("chyeung@hlc.edu.hk", { emailVerified: true, google: true }).role).toBe("teacher");
+    expect(portalRole("someone@gmail.com", { emailVerified: true, google: true }).role).toBe("none");
     expect(portalRole("HLC230009@gmail.com", teacher)).toEqual({ role: "none", studentNumber: null });
     expect(portalRole("HLC230009@hlc.edu.hk", { emailVerified: true })).toEqual({ role: "student", studentNumber: "hlc230009" });
     expect(portalRole("HLC230009@hlc.edu.hk", { emailVerified: false }).role).toBe("none");
