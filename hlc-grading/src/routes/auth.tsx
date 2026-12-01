@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { parseSchoolEmail } from "@/lib/scoring";
@@ -19,15 +19,21 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-const PREVIEW_EMAIL = "chyeung@hlc.edu.hk";
-
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"in" | "up">("in");
-  const [email, setEmail] = useState(PREVIEW_EMAIL);
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    let cancel = false;
+    void supabase.auth.getUser().then(({ data }) => {
+      if (!cancel && data.user) void navigate({ to: "/", replace: true });
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [navigate]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -38,15 +44,15 @@ function AuthPage() {
     }
     setBusy(true);
     try {
-      if (mode === "in") {
-        const { error } = await supabase.auth.signInWithPassword({ email: schoolEmail, password });
-        if (error) { toast.error(error.message); return; }
-        navigate({ to: "/", replace: true });
-      } else {
-        const { error } = await supabase.auth.signUp({ email: schoolEmail, password, options: { emailRedirectTo: window.location.origin } });
-        if (error) { toast.error(error.message); return; }
-        setSent(true);
+      const { error } = await supabase.auth.signInWithOtp({
+        email: schoolEmail,
+        options: { emailRedirectTo: window.location.origin, shouldCreateUser: true },
+      });
+      if (error) {
+        toast.error(error.message);
+        return;
       }
+      setSent(true);
     } finally {
       setBusy(false);
     }
@@ -64,32 +70,21 @@ function AuthPage() {
       </div>
       <div className="flex items-center justify-center bg-background p-8">
         <div className="w-full max-w-sm">
-          <h2 className="text-2xl font-semibold">{mode === "in" ? "Sign in" : "Create your account"}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Use your school Gmail. Students sign in as their HLC number, for example HLC230009@hlc.edu.hk. The teacher signs in as chyeung@hlc.edu.hk.</p>
+          <h2 className="text-2xl font-semibold">Sign in</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Use your school Gmail. No password. Students use their HLC number, for example HLC230009@hlc.edu.hk. The teacher uses chyeung@hlc.edu.hk.</p>
           {sent ? (
             <div className="mt-6 rounded-md border bg-accent p-4 text-sm text-accent-foreground">
-              Check your inbox at <b>{email}</b> and click the confirmation link, then sign in.
+              Check <b>{email}</b> and open the sign-in link. That email is how the portal knows who you are.
             </div>
           ) : (
             <form id="hlc-signin" data-no-reload="" onSubmit={submit} className="mt-6 space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="email">School Gmail</Label>
-                <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+                <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" placeholder="HLC230009@hlc.edu.hk" />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="password">Password</Label>
-                <Input id="password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-              </div>
-              <Button type="submit" className="w-full" disabled={busy}>{mode === "in" ? "Sign in" : "Create account"}</Button>
+              <Button type="submit" className="w-full" disabled={busy}>{busy ? "Sending link…" : "Email me a sign-in link"}</Button>
             </form>
           )}
-          <p className="mt-4 text-sm text-muted-foreground">Type that Gmail address and your password. One-click Google sign-in is not turned on for this project yet.</p>
-          <p className="mt-6 text-center text-sm text-muted-foreground">
-            {mode === "in" ? "First time here? " : "Already have an account? "}
-            <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => { setMode(mode === "in" ? "up" : "in"); setSent(false); }}>
-              {mode === "in" ? "Create an account" : "Sign in"}
-            </button>
-          </p>
         </div>
       </div>
     </div>
