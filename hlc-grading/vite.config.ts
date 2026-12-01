@@ -6,5 +6,13 @@ import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
-  plugins: [tsconfigPaths(), tailwindcss(), tanstackStart(), viteReact()],
+  plugins: [
+    tsconfigPaths(),
+    tailwindcss(),
+    tanstackStart({
+      pages: [{ path: "/" }],
+      prerender: { enabled: true, crawlLinks: false, autoStaticPathsDiscovery: false },
+    }),
+    viteReact(),
+  ],
 });
