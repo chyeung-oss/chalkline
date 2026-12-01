@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { identityFromEmail } from "@/lib/scoring";
+import { portalRoleFromUser } from "@/lib/scoring";
 
 export const Route = createFileRoute("/")({
   ssr: false,
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
-    throw redirect({ to: identityFromEmail(data.user.email).role === "teacher" ? "/entry" : "/dashboard" });
+    throw redirect({ to: portalRoleFromUser(data.user).role === "teacher" ? "/entry" : "/dashboard" });
   },
   component: () => null,
 });

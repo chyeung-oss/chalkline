@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Eye, EyeOff, LogOut } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { identityFromEmail } from "@/lib/scoring";
+import { portalRoleFromUser } from "@/lib/scoring";
 import { AppStateProvider, useAppState } from "@/lib/app-state";
 import { getRoster, listClasses } from "@/lib/grading.functions";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,8 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
-    const email = data.user.email ?? "";
-    return { email, role: identityFromEmail(email).role };
+    const identity = portalRoleFromUser(data.user);
+    return { email: data.user.email ?? "", role: identity.role === "teacher" ? "teacher" as const : "student" as const };
   },
   component: Layout,
 });

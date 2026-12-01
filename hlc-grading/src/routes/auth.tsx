@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { parseSchoolEmail } from "@/lib/scoring";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,6 +32,10 @@ function AuthPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const schoolEmail = email.trim();
+    if (parseSchoolEmail(schoolEmail).kind === "none") {
+      toast.error("Use your school address at hlc.edu.hk.");
+      return;
+    }
     setBusy(true);
     try {
       if (mode === "in") {
@@ -73,7 +78,7 @@ function AuthPage() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="password">Password</Label>
-                <Input id="password" type="text" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" spellCheck={false} />
+                <Input id="password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
               </div>
               <Button type="submit" className="w-full" disabled={busy}>{mode === "in" ? "Sign in" : "Create account"}</Button>
             </form>

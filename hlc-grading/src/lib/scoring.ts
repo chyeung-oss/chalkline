@@ -294,11 +294,78 @@ export function requizMessage(title: string) {
   };
 }
 
-export const TEACHER_EMAIL = "chyeung@hlc.edu.hk";
-export function identityFromEmail(email: string | null | undefined) {
+export const SCHOOL_DOMAIN = "hlc.edu.hk";
+/** Addresses allowed to hold the teacher role. Signup cannot grant that role. */
+export const TEACHER_EMAILS = ["chyeung@hlc.edu.hk"] as const;
+export const TEACHER_EMAIL = TEACHER_EMAILS[0];
+
+const STUDENT_LOCAL = /^(?:hlc\d+|\d+)$/;
+
+export type SchoolEmail =
+  | { kind: "teacher"; email: string }
+  | { kind: "student"; email: string; studentNumber: string }
+  | { kind: "none" };
+
+/** School-domain shape only. A teacher address is not a student, and other domains are nobody. */
+export function parseSchoolEmail(email: string | null | undefined): SchoolEmail {
   const e = (email ?? "").trim().toLowerCase();
-  if (e === TEACHER_EMAIL) return { role: "teacher" as const, studentNumber: null };
-  return { role: "student" as const, studentNumber: e.split("@")[0] ?? "" };
+  const at = e.indexOf("@");
+  if (at <= 0 || at !== e.lastIndexOf("@")) return { kind: "none" };
+  const local = e.slice(0, at);
+  const domain = e.slice(at + 1);
+  if (domain !== SCHOOL_DOMAIN) return { kind: "none" };
+  if ((TEACHER_EMAILS as readonly string[]).includes(e)) return { kind: "teacher", email: e };
+  if (!STUDENT_LOCAL.test(local)) return { kind: "none" };
+  return { kind: "student", email: e, studentNumber: local };
+}
+
+export function identityFromEmail(email: string | null | undefined) {
+  const parsed = parseSchoolEmail(email);
+  if (parsed.kind === "student") return { role: "student" as const, studentNumber: parsed.studentNumber };
+  return { role: "none" as const, studentNumber: null };
+}
+
+export function schoolEmailForStudent(studentNumber: string): string | null {
+  const number = studentNumber.trim().toLowerCase();
+  if (!STUDENT_LOCAL.test(number)) return null;
+  return `${number}@${SCHOOL_DOMAIN}`;
+}
+
+/** The signed-in address must be this roster row's own school address. */
+export function rosterRowMatchesSession(studentNumber: string, sessionEmail: string): boolean {
+  const school = schoolEmailForStudent(studentNumber);
+  return school != null && school === sessionEmail.trim().toLowerCase();
+}
+
+export function portalRole(
+  email: string | null | undefined,
+  auth: { appRole?: unknown; emailVerified?: unknown },
+) {
+  const none = { role: "none" as const, studentNumber: null };
+  if (auth.emailVerified !== true) return none;
+  const parsed = parseSchoolEmail(email);
+  if (parsed.kind === "teacher") {
+    if (auth.appRole !== "teacher") return none;
+    return { role: "teacher" as const, studentNumber: null };
+  }
+  if (parsed.kind === "student") return { role: "student" as const, studentNumber: parsed.studentNumber };
+  return none;
+}
+
+function roleClaim(meta: object | null | undefined): unknown {
+  if (!meta || !("role" in meta)) return undefined;
+  return meta.role;
+}
+
+export function portalRoleFromUser(user: {
+  email?: string | null;
+  email_confirmed_at?: string | null;
+  app_metadata?: object | null;
+} | null | undefined) {
+  return portalRole(user?.email, {
+    appRole: roleClaim(user?.app_metadata),
+    emailVerified: Boolean(user?.email_confirmed_at),
+  });
 }
 
 /** Parse pasted roster lines: student number, class, class number, name (tab or comma separated). */

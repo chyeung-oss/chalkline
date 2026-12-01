@@ -2,13 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
-import { GRADES, KINDS, identityFromEmail, parseRoster, requizAddress, requizItems, requizMessage, type Kind } from "./scoring";
+import { GRADES, KINDS, parseRoster, portalRole, requizAddress, requizItems, requizMessage, rosterRowMatchesSession, type Kind } from "./scoring";
 
-function who(claims: { email?: unknown }) {
-  return identityFromEmail(typeof claims.email === "string" ? claims.email : "");
+type Caller = { email: string; appRole: unknown; emailVerified: boolean };
+
+function who(caller: Caller) {
+  return portalRole(caller.email, { appRole: caller.appRole, emailVerified: caller.emailVerified });
 }
-function mustTeach(claims: { email?: unknown }) {
-  if (who(claims).role !== "teacher") throw new Error("Only the teacher can do this.");
+function mustTeach(caller: Caller) {
+  if (who(caller).role !== "teacher") throw new Error("Only the teacher can do this.");
 }
 const classLabel = (c: { name: string; term: string }) => `${c.name} ${c.term}`;
 
@@ -26,7 +28,7 @@ const STARTER: { kind: Kind; title: string }[] = [
 export const listClasses = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    mustTeach(context.claims);
+    mustTeach(context);
     const { data, error } = await context.supabase.from("classes").select("id,name,term,created_at").order("created_at", { ascending: false });
     if (error) throw new Error("Could not load classes");
     return data.map((c) => ({ id: c.id, label: classLabel(c) }));
@@ -36,7 +38,7 @@ export const getRoster = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ classId: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
-    mustTeach(context.claims);
+    mustTeach(context);
     const { data: rows, error } = await context.supabase.from("students").select("id,name,class_number,class_label,student_number").eq("class_id", data.classId).order("class_number");
     if (error) throw new Error("Could not load students");
     return rows;
@@ -46,7 +48,7 @@ export const getEntrySheet = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ classId: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
-    mustTeach(context.claims);
+    mustTeach(context);
     const d = await loadClass(context.supabase, data.classId);
     if (!d) throw new Error("Class not found");
     return { students: d.students, assessments: d.assessments, scores: [...d.map.values()] };
@@ -68,7 +70,7 @@ export const saveScores = createServerFn({ method: "POST" })
     entries: z.array(entry),
   }).parse(d))
   .handler(async ({ context, data }) => {
-    mustTeach(context.claims);
+    mustTeach(context);
     const db = context.supabase;
     const up = await db.from("assessments").update({ total: data.total, title: data.title, given_on: data.givenOn }).eq("id", data.assessmentId);
     if (up.error) throw new Error(up.error.code === "23505" ? "That name is already used in this class." : "Could not save the assessment");
@@ -89,7 +91,7 @@ export const addAssessment = createServerFn({ method: "POST" })
     givenOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   }).parse(d))
   .handler(async ({ context, data }) => {
-    mustTeach(context.claims);
+    mustTeach(context);
     const db = context.supabase;
     const { data: last } = await db.from("assessments").select("position").eq("class_id", data.classId).order("position", { ascending: false }).limit(1);
     const position = (last?.[0]?.position ?? 0) + 1;
@@ -102,7 +104,7 @@ export const createClass = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ name: z.string().trim().min(1).max(20), term: z.enum(["T1", "T2"]), roster: z.string().max(50000) }).parse(d))
   .handler(async ({ context, data }) => {
-    mustTeach(context.claims);
+    mustTeach(context);
     const { rows, errors } = parseRoster(data.roster);
     if (errors.length) return { ok: false as const, error: `Some roster lines could not be read:\n${errors.slice(0, 5).join("\n")}` };
     if (!rows.length) return { ok: false as const, error: "Paste at least one student." };
@@ -130,7 +132,7 @@ export const sendRequizRequests = createServerFn({ method: "POST" })
     pairs: z.array(z.object({ assessmentId: z.string().uuid(), studentId: z.string().uuid() })).min(1).max(100),
   }).parse(d))
   .handler(async ({ context, data }) => {
-    mustTeach(context.claims);
+    mustTeach(context);
     const ids = [...new Set(data.pairs.map((pair) => pair.assessmentId))];
     const found = await context.supabase.from("assessments").select("id,class_id,kind").in("id", ids);
     if (found.error || !found.data?.length) throw new Error("Could not find those quizzes");
@@ -156,7 +158,7 @@ export const setRequizDone = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ assessmentId: z.string().uuid(), studentId: z.string().uuid(), done: z.boolean() }).parse(d))
   .handler(async ({ context, data }) => {
-    mustTeach(context.claims);
+    mustTeach(context);
     const r = await context.supabase.from("scores").update({ requiz_done: data.done }).eq("assessment_id", data.assessmentId).eq("student_id", data.studentId);
     if (r.error) throw new Error("Could not update re-quiz");
     return { ok: true };
@@ -174,7 +176,7 @@ export const getView = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ classId: z.string().uuid().nullable(), previewStudentId: z.string().uuid().nullable() }).parse(d))
   .handler(async ({ context, data }) => {
-    const id = who(context.claims);
+    const id = who(context);
     if (id.role === "teacher") {
       if (data.previewStudentId) {
         const { data: st } = await context.supabase.from("students").select("id,class_id").eq("id", data.previewStudentId).maybeSingle();
@@ -189,16 +191,18 @@ export const getView = createServerFn({ method: "GET" })
       return buildTeacherView(d);
     }
     const number = id.studentNumber ?? "";
-    if (!number) return { role: "none" as const, studentNumber: number };
+    if (id.role !== "student" || !number) return { role: "none" as const, studentNumber: number };
+    const numbers = [...new Set([number, number.toUpperCase()])];
     const { data: mine, error } = await context.supabase
       .from("students")
-      .select("id,class_id,classes(id,name,term,created_at)")
-      .ilike("student_number", number);
+      .select("id,class_id,student_number,classes(id,name,term,created_at)")
+      .in("student_number", numbers);
     if (error) throw new Error("Could not load your classes");
     const rows = (mine ?? [])
       .map((r) => {
         const cls = embeddedClass(r.classes as ClassRow | ClassRow[] | null);
-        return cls ? { id: r.id, class_id: r.class_id, classes: cls } : null;
+        if (!cls || !rosterRowMatchesSession(r.student_number, context.email)) return null;
+        return { id: r.id, class_id: r.class_id, classes: cls };
       })
       .filter((r): r is NonNullable<typeof r> => r != null)
       .sort((a, b) => (a.classes.created_at < b.classes.created_at ? 1 : -1));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, identityFromEmail, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, buildScoreMap, type Assessment, type Score } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, identityFromEmail, portalRole, rosterRowMatchesSession, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, buildScoreMap, type Assessment, type Score } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -129,9 +129,25 @@ describe("scoring rules", () => {
       text: "Please come find your teacher for a re-quiz on Chapter 3 CQ.",
     });
   });
-  it("teacher is identified by email", () => {
-    expect(identityFromEmail("CHYeung@hlc.edu.hk").role).toBe("teacher");
+  it("only a school-domain student number is a student", () => {
     expect(identityFromEmail("123456@hlc.edu.hk")).toEqual({ role: "student", studentNumber: "123456" });
     expect(identityFromEmail("HLC230009@hlc.edu.hk")).toEqual({ role: "student", studentNumber: "hlc230009" });
+    expect(identityFromEmail("HLC230009@gmail.com")).toEqual({ role: "none", studentNumber: null });
+    expect(identityFromEmail("chyeung@hlc.edu.hk")).toEqual({ role: "none", studentNumber: null });
+    expect(identityFromEmail("office@hlc.edu.hk")).toEqual({ role: "none", studentNumber: null });
+  });
+  it("teacher access needs the app role on a confirmed school address", () => {
+    const teacher = { appRole: "teacher", emailVerified: true };
+    expect(portalRole("CHYeung@hlc.edu.hk", teacher).role).toBe("teacher");
+    expect(portalRole("chyeung@hlc.edu.hk", { appRole: "teacher", emailVerified: false }).role).toBe("none");
+    expect(portalRole("chyeung@hlc.edu.hk", { appRole: "authenticated", emailVerified: true }).role).toBe("none");
+    expect(portalRole("HLC230009@gmail.com", teacher)).toEqual({ role: "none", studentNumber: null });
+    expect(portalRole("HLC230009@hlc.edu.hk", { emailVerified: true })).toEqual({ role: "student", studentNumber: "hlc230009" });
+    expect(portalRole("HLC230009@hlc.edu.hk", { emailVerified: false }).role).toBe("none");
+  });
+  it("a roster row opens only for its own school address", () => {
+    expect(rosterRowMatchesSession("HLC230009", "hlc230009@hlc.edu.hk")).toBe(true);
+    expect(rosterRowMatchesSession("HLC230009", "hlc230009@gmail.com")).toBe(false);
+    expect(rosterRowMatchesSession("chan", "chan@hlc.edu.hk")).toBe(false);
   });
 });
