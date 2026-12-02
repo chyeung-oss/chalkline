@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
-import { GRADES, KINDS, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
+import { deliverRequizMail } from "./google-auth";
+import { GRADES, KINDS, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
 
@@ -131,13 +132,20 @@ export const createClass = createServerFn({ method: "POST" })
     return { ok: true as const, id: c.data.id, count: rows.length };
   });
 
-const MAIL_BLOCKED = "The Vercel site cannot send this mail. Gmail for chyeung@hlc.edu.hk is connected to the Cursor project, and that connection is not available to hlc-grading.vercel.app. The site's Google sign-in does not include permission to send mail, and there is no Gmail token on the server.";
+function mailRequest(d: unknown) {
+  const pairs = z.object({
+    pairs: z.array(z.object({ assessmentId: z.string().uuid(), studentId: z.string().uuid() })).min(1).max(100),
+  }).parse(d);
+  const token = d && typeof d === "object" && "googleAccessToken" in d ? d.googleAccessToken : "";
+  if (typeof token !== "string" || token.length < 20 || token.length > 4096) {
+    throw new Error("Google did not provide a usable mail permission.");
+  }
+  return { ...pairs, googleAccessToken: token };
+}
 
 export const sendRequizRequests = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({
-    pairs: z.array(z.object({ assessmentId: z.string().uuid(), studentId: z.string().uuid() })).min(1).max(100),
-  }).parse(d))
+  .inputValidator(mailRequest)
   .handler(async ({ context, data }) => {
     mustTeach(context);
     const ids = [...new Set(data.pairs.map((pair) => pair.assessmentId))];
@@ -151,8 +159,8 @@ export const sendRequizRequests = createServerFn({ method: "POST" })
     const loaded = await loadClass(context.supabase, classId);
     if (!loaded) throw new Error("Class not found");
     const prepared = requizOutbound(data.pairs, requizItems(loaded.assessments, loaded.students, loaded.map), loaded.students);
-    if (prepared.length !== data.pairs.length) throw new Error("Only selected re-quiz rows can be emailed.");
-    return { ok: false as const, blocked: MAIL_BLOCKED, prepared };
+    if (!requizSelectionCovered(prepared, data.pairs)) throw new Error("Only selected re-quiz rows can be emailed.");
+    return deliverRequizMail(prepared, data.googleAccessToken, fetch);
   });
 
 export const setRequizDone = createServerFn({ method: "POST" })

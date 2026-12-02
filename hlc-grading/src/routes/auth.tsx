@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { studentSignInOptions } from "@/lib/google-auth";
 import { portalRoleFromUser } from "@/lib/scoring";
 import { takeUnknownAccount } from "@/lib/unknown-account";
 import { Button } from "@/components/ui/button";
@@ -42,13 +43,7 @@ function AuthPage() {
 
   async function signInWithGoogle() {
     setBusy(true);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: window.location.origin,
-        queryParams: { hd: "hlc.edu.hk" },
-      },
-    });
+    const { error } = await supabase.auth.signInWithOAuth(studentSignInOptions(window.location.origin));
     if (error) {
       toast.error(error.message);
       setBusy(false);

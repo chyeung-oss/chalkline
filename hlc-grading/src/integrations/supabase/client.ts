@@ -16,3 +16,16 @@ export const supabase = createClient<Database>(readEnv("URL"), readEnv("KEY"), {
     detectSessionInUrl: true,
   },
 });
+
+let googleAccessToken: string | null = null;
+
+if (typeof window !== "undefined") {
+  supabase.auth.onAuthStateChange((_event, session) => {
+    if (session?.provider_token) googleAccessToken = session.provider_token;
+  });
+}
+
+/** Google access token from the latest sign-in, kept if a later session refresh omits it. */
+export function latestGoogleAccessToken() {
+  return googleAccessToken;
+}

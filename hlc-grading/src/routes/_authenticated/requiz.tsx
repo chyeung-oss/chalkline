@@ -1,11 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { latestGoogleAccessToken, supabase } from "@/integrations/supabase/client";
 import { useView } from "@/lib/app-state";
 import { sendRequizRequests, setRequizDone } from "@/lib/grading.functions";
-import { requizAddress } from "@/lib/scoring";
+import { clearConfirmedPairs, googleRedirectError, readConfirmedPairs, safeMailError, saveConfirmedPairs, teacherMailConsent, type MailPair } from "@/lib/google-auth";
+import { requizAddress, requizMessage } from "@/lib/scoring";
 import { AssessmentName, Empty, Mark, PageHeader, Section, tableCls } from "@/components/portal";
 import { NonDataState, StudentClassPicker, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
@@ -52,6 +54,7 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
   const [quizId, setQuizId] = useState("all");
   const [picked, setPicked] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [blocked, setBlocked] = useState("");
   const qc = useQueryClient();
   const fn = useServerFn(setRequizDone);
@@ -62,10 +65,89 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
     onError: () => toast.error("Could not update"),
   });
   const send = useMutation({
-    mutationFn: () => sendFn({ data: { pairs: chosen.map((row) => ({ assessmentId: row.assessmentId, studentId: row.studentId })) } }),
-    onSuccess: (result) => setBlocked(result.blocked),
-    onError: (error) => setBlocked(error instanceof Error ? error.message : "Could not send"),
+    mutationFn: (input: { pairs: MailPair[]; token: string }) => sendFn({ data: { pairs: input.pairs, googleAccessToken: input.token } }),
+    onSuccess: (result) => {
+      if (result.ok) {
+        toast.success(result.sent === 1 ? "Sent 1 re-quiz email." : `Sent ${result.sent} re-quiz emails.`);
+        setBlocked("");
+        setConfirming(false);
+        setPicked([]);
+        return;
+      }
+      setBlocked(result.sent ? `Sent ${result.sent}. ${result.blocked}` : result.blocked);
+    },
+    onError: (error) => setBlocked(safeMailError(error)),
   });
+  const sendRef = useRef(send.mutate);
+  sendRef.current = send.mutate;
+
+  useEffect(() => {
+    const denied = googleRedirectError(window.location.search, window.location.hash);
+    const pending = readConfirmedPairs();
+    if (denied) {
+      if (pending) clearConfirmedPairs();
+      setBlocked(denied);
+      return;
+    }
+    if (!pending) return;
+    let cancel = false;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (cancel) return;
+      const token = data.session?.provider_token || latestGoogleAccessToken();
+      if (!token) {
+        clearConfirmedPairs();
+        setBlocked("Google did not allow sending mail from chyeung@hlc.edu.hk.");
+        return;
+      }
+      clearConfirmedPairs();
+      setConfirming(true);
+      sendRef.current({ pairs: pending, token });
+    });
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  async function askForMailPermission(pairs: MailPair[]) {
+    saveConfirmedPairs(pairs);
+    setBlocked("Google is asking chyeung@hlc.edu.hk to allow sending mail.");
+    const { error } = await supabase.auth.signInWithOAuth(teacherMailConsent(window.location.origin));
+    if (error) {
+      clearConfirmedPairs();
+      setBlocked(safeMailError(error));
+    }
+  }
+
+  async function confirmSend(pairs: MailPair[]) {
+    if (opening) return;
+    setOpening(true);
+    setBlocked("");
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.provider_token || latestGoogleAccessToken();
+      if (!token) {
+        await askForMailPermission(pairs);
+        return;
+      }
+      const result = await sendFn({ data: { pairs, googleAccessToken: token } });
+      if (!result.ok && result.needsConsent) {
+        await askForMailPermission(pairs);
+        return;
+      }
+      if (result.ok) {
+        toast.success(result.sent === 1 ? "Sent 1 re-quiz email." : `Sent ${result.sent} re-quiz emails.`);
+        setBlocked("");
+        setConfirming(false);
+        setPicked([]);
+        return;
+      }
+      setBlocked(result.sent ? `Sent ${result.sent}. ${result.blocked}` : result.blocked);
+    } catch (error) {
+      setBlocked(safeMailError(error));
+    } finally {
+      setOpening(false);
+    }
+  }
   const quizzes = useMemo(() => {
     const seen = new Map<string, string>();
     for (const row of v.requiz) if (!seen.has(row.assessmentId)) seen.set(row.assessmentId, row.title);
@@ -73,6 +155,12 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
   }, [v.requiz]);
   const rows = v.requiz.filter((r) => (showDone || !r.done) && (quizId === "all" || r.assessmentId === quizId));
   const chosen = v.requiz.filter((r) => picked.includes(rowKey(r)));
+  const letters = [...chosen.reduce((groups, row) => {
+    const group = groups.get(row.studentId) ?? { id: row.studentId, name: row.name, address: requizAddress(row.studentNumber), titles: [] as string[] };
+    group.titles.push(row.title);
+    groups.set(row.studentId, group);
+    return groups;
+  }, new Map<string, { id: string; name: string; address: string | null; titles: string[] }>()).values()];
   const pending = v.requiz.filter((r) => !r.done).length;
   const visibleKeys = rows.map(rowKey);
   const allVisible = visibleKeys.length > 0 && visibleKeys.every((key) => picked.includes(key));
@@ -98,17 +186,20 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
         {confirming && (
           <div className="mb-4 rounded-md border bg-accent p-4">
             <h3 className="font-semibold">Send only these requests?</h3>
-            <p className="mt-1 text-sm text-muted-foreground">After you press Send, each selected student is emailed from chyeung@hlc.edu.hk at their student number @hlc.edu.hk. The note asks them to come find you and names the quiz. Nobody else is included.</p>
-            <ul className="mt-3 space-y-2 text-sm">
-              {chosen.map((row) => (
-                <li key={rowKey(row)}>
-                  <span className="font-medium">{row.name}</span>
-                  <span className="text-muted-foreground"> · {requizAddress(row.studentNumber) ?? "no school address"} · {row.title}</span>
-                </li>
-              ))}
+            <p className="mt-1 text-sm text-muted-foreground">After you press Send, Google asks chyeung@hlc.edu.hk to allow sending mail. Each selected student gets one email from chyeung@hlc.edu.hk at their student number @hlc.edu.hk. Several papers are listed in that same email.</p>
+            <ul className="mt-3 space-y-3 text-sm">
+              {letters.map((letter) => {
+                const note = requizMessage(letter.titles);
+                return (
+                  <li key={letter.id}>
+                    <div className="font-medium">{letter.name} · {letter.address ?? "no school address"}</div>
+                    <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{note.subject}{"\n"}{note.text}</p>
+                  </li>
+                );
+              })}
             </ul>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="button" disabled={send.isPending || chosen.length === 0} onClick={() => send.mutate()}>Send</Button>
+              <Button type="button" disabled={opening || send.isPending || chosen.length === 0} onClick={() => void confirmSend(chosen.map((row) => ({ assessmentId: row.assessmentId, studentId: row.studentId })))}>Send</Button>
               <Button type="button" variant="outline" onClick={() => { setConfirming(false); setBlocked(""); }}>Cancel</Button>
             </div>
             {blocked && <p className="mt-3 text-sm text-destructive">{blocked}</p>}

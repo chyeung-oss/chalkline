@@ -313,10 +313,19 @@ export function requizAddress(studentNumber: string): string | null {
   return `${number}@hlc.edu.hk`;
 }
 
-export function requizMessage(title: string) {
+export const REQUIZ_SUBJECT = "Re-quiz today after school";
+
+export function requizNameList(titles: string[]) {
+  const names = titles.map((title) => title.trim()).filter(Boolean);
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+export function requizMessage(titles: string[]) {
   return {
-    subject: `Re-quiz: ${title}`,
-    text: `Please come find your teacher for a re-quiz on ${title}.`,
+    subject: REQUIZ_SUBJECT,
+    text: `Please come find me after school for a re-quiz on ${requizNameList(titles)}.\n\nBest regards,\nMr. Yeung`,
   };
 }
 
@@ -325,20 +334,45 @@ export const SCHOOL_DOMAIN = "hlc.edu.hk";
 export const TEACHER_EMAILS = ["chyeung@hlc.edu.hk"] as const;
 export const TEACHER_EMAIL = TEACHER_EMAILS[0];
 
-/** Only the selected rows that are real re-quiz papers. Unselected students are not included. */
+/** One email per selected student. Several papers are named in that same letter. */
 export function requizOutbound(
   pairs: { assessmentId: string; studentId: string }[],
   items: RequizItem[],
   students: { id: string; name: string; student_number: string }[],
 ) {
   const allowed = new Map(items.map((row) => [`${row.assessmentId}:${row.studentId}`, row]));
-  return pairs.flatMap((pair) => {
-    const row = allowed.get(`${pair.assessmentId}:${pair.studentId}`);
+  const seen = new Set<string>();
+  const groups = new Map<string, { to: string; name: string; titles: string[]; keys: string[] }>();
+  for (const pair of pairs) {
+    const key = `${pair.assessmentId}:${pair.studentId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const row = allowed.get(key);
     const student = students.find((item) => item.id === pair.studentId);
     const to = student ? requizAddress(student.student_number) : null;
-    if (!row || !student || !to || !isRequizPaper(row.title)) return [];
-    return [{ to, name: student.name, title: row.title, from: TEACHER_EMAIL, ...requizMessage(row.title) }];
-  });
+    if (!row || !student || !to || !isRequizPaper(row.title)) continue;
+    const group = groups.get(student.id) ?? { to, name: student.name, titles: [], keys: [] };
+    group.titles.push(row.title);
+    group.keys.push(key);
+    groups.set(student.id, group);
+  }
+  return [...groups.values()].map((group) => ({
+    to: group.to,
+    name: group.name,
+    titles: group.titles,
+    keys: group.keys,
+    from: TEACHER_EMAIL,
+    ...requizMessage(group.titles),
+  }));
+}
+
+export function requizSelectionCovered(
+  messages: { keys: string[] }[],
+  pairs: { assessmentId: string; studentId: string }[],
+) {
+  const want = [...new Set(pairs.map((pair) => `${pair.assessmentId}:${pair.studentId}`))];
+  const got = messages.flatMap((message) => message.keys);
+  return got.length === want.length && got.every((key) => want.includes(key));
 }
 
 const STUDENT_LOCAL = /^(?:hlc\d+|\d+)$/;
