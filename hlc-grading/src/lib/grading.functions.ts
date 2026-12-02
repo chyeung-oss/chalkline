@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
-import { GRADES, KINDS, parseRoster, portalRole, requizAddress, requizItems, requizMessage, rosterRowMatchesSession, type Kind } from "./scoring";
+import { GRADES, KINDS, parseRoster, portalRole, requizAddress, requizItems, requizMessage, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
 
@@ -51,7 +51,7 @@ export const getEntrySheet = createServerFn({ method: "GET" })
     mustTeach(context);
     const d = await loadClass(context.supabase, data.classId);
     if (!d) throw new Error("Class not found");
-    return { students: d.students, assessments: d.assessments, scores: [...d.map.values()] };
+    return { students: d.students, assessments: d.assessments, scores: [...d.map.values()], paper2: showsPaper2(d.cls.name, d.cls.paper2) };
   });
 
 const entry = z.object({
@@ -93,6 +93,10 @@ export const addAssessment = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     mustTeach(context);
     const db = context.supabase;
+    if (data.kind === "FINAL2") {
+      const cls = await db.from("classes").select("name,paper2").eq("id", data.classId).maybeSingle();
+      if (!cls.data || !showsPaper2(cls.data.name, cls.data.paper2)) throw new Error("This class does not have Paper 2.");
+    }
     const { data: last } = await db.from("assessments").select("position").eq("class_id", data.classId).order("position", { ascending: false }).limit(1);
     const position = (last?.[0]?.position ?? 0) + 1;
     const r = await db.from("assessments").insert({ class_id: data.classId, kind: data.kind, title: data.title, given_on: data.givenOn, position }).select("id").single();
@@ -102,21 +106,24 @@ export const addAssessment = createServerFn({ method: "POST" })
 
 export const createClass = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ name: z.string().trim().min(1).max(20), term: z.enum(["T1", "T2"]), roster: z.string().max(50000) }).parse(d))
+  .inputValidator((d) => z.object({ name: z.string().trim().min(1).max(20), term: z.enum(["T1", "T2"]), roster: z.string().max(50000), paper2: z.boolean() }).parse(d))
   .handler(async ({ context, data }) => {
     mustTeach(context);
     const { rows, errors } = parseRoster(data.roster);
     if (errors.length) return { ok: false as const, error: `Some roster lines could not be read:\n${errors.slice(0, 5).join("\n")}` };
     if (!rows.length) return { ok: false as const, error: "Paste at least one student." };
     const db = context.supabase;
-    const c = await db.from("classes").insert({ name: data.name.toUpperCase(), term: data.term }).select("id").single();
+    const name = data.name.toUpperCase();
+    const paper2 = showsPaper2(name, data.paper2);
+    const c = await db.from("classes").insert({ name, term: data.term, paper2 }).select("id").single();
     if (c.error) return { ok: false as const, error: c.error.code === "23505" ? `${data.name.toUpperCase()} ${data.term} already exists.` : "Could not create the class." };
     const s = await db.from("students").insert(rows.map((r) => ({ ...r, class_id: c.data.id })));
     if (s.error) {
       await db.from("classes").delete().eq("id", c.data.id);
       return { ok: false as const, error: s.error.code === "23505" ? "The roster has a repeated student number." : "Could not save the roster." };
     }
-    const seeded = await db.from("assessments").insert(STARTER.map((a, i) => ({ class_id: c.data.id, kind: a.kind, title: a.title, position: i + 1 })));
+    const starter = STARTER.filter((a) => paper2 || a.kind !== "FINAL2");
+    const seeded = await db.from("assessments").insert(starter.map((a, i) => ({ class_id: c.data.id, kind: a.kind, title: a.title, position: i + 1 })));
     if (seeded.error) {
       await db.from("classes").delete().eq("id", c.data.id);
       return { ok: false as const, error: "Could not add the starting assessments." };

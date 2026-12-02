@@ -54,10 +54,13 @@ function EntryPage() {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
 
   const assessments = sheet.data?.assessments ?? [];
+  const allowPaper2 = sheet.data?.paper2 ?? false;
+  const kinds = KINDS.filter((k) => allowPaper2 || k !== "FINAL2");
   const students = sheet.data?.students ?? [];
   const current = assessments.find((a) => a.id === assessmentId) ?? null;
 
   useEffect(() => { setAssessmentId(null); }, [classId]);
+  useEffect(() => { if (!allowPaper2 && newKind === "FINAL2") setNewKind("CQ"); }, [allowPaper2, newKind]);
   useEffect(() => {
     if (!assessmentId && assessments[0]) setAssessmentId(assessments[0].id);
   }, [assessments, assessmentId]);
@@ -158,7 +161,7 @@ function EntryPage() {
               <Select value={newKind} onValueChange={(v) => setNewKind(v as Kind)}>
                 <SelectTrigger id="new-kind" className="h-9 w-full" aria-label="Category"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {KINDS.map((k) => <SelectItem key={k} value={k}>{KIND_LABEL[k]}</SelectItem>)}
+                  {kinds.map((k) => <SelectItem key={k} value={k}>{KIND_LABEL[k]}</SelectItem>)}
                 </SelectContent>
               </Select>
               <Button size="sm" variant="outline" className="h-9 w-full" onClick={() => add.mutate()} disabled={add.isPending || !newName.trim() || !newDate}><Plus className="size-4" />Add</Button>
@@ -169,9 +172,9 @@ function EntryPage() {
           {!current ? <div className="p-6"><Empty>Loading the mark sheet…</Empty></div> : (
             <>
               <div className="flex flex-wrap items-end gap-4 border-b p-4">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <Label htmlFor="assessment-name" className="text-xs">Name · {KIND_LABEL[current.kind]}</Label>
-                  <Input id="assessment-name" value={nameDraft} onChange={(e) => { setNameDraft(e.target.value); setDirty(true); }} className={cn("h-9 max-w-sm font-medium", nameMissing && "border-destructive")} />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Label htmlFor="assessment-name" className="text-sm font-semibold text-foreground">Paper title · {KIND_LABEL[current.kind]}</Label>
+                  <Input id="assessment-name" value={nameDraft} onChange={(e) => { setNameDraft(e.target.value); setDirty(true); }} className={cn("h-12 w-full max-w-xl border-[3px] border-primary bg-background px-3 text-lg font-semibold text-foreground shadow-sm md:h-12 md:text-lg", nameMissing && "border-destructive")} />
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="assessment-date" className="text-xs">Date</Label>

@@ -118,13 +118,7 @@ function TeacherHonors({ v }: { v: TeacherView }) {
   const quizzes = [...v.sq, ...v.cq];
   return (
     <div className="space-y-6">
-      <PageHeader title={`Honors · ${v.cls.name} ${v.cls.term}`} subtitle="Paper statistics, then the top 3 for each quiz." />
-      <Section title="Exam papers" note="Mean and spread. Fail is under 50%.">
-        <StatsTable rows={exams} />
-      </Section>
-      <Section title="Quizzes" note={`${KIND_LABEL.SQ} and ${KIND_LABEL.CQ}. Top 3 includes ties at the cutoff, and a mark of at least 50%.`}>
-        <QuizCards quizzes={quizzes} />
-      </Section>
+      <PageHeader title={`Honors · ${v.cls.name} ${v.cls.term}`} subtitle="Placements and improvement, then quiz statistics. Exam papers are at the bottom." />
       <div className="grid gap-6 lg:grid-cols-2">
         <Board rows={v.board} />
         <Section title="Best improvement" note={v.improvement.prev ? `${v.improvement.prev} → ${v.improvement.last}` : "Needs two chapter quizzes"}>
@@ -145,6 +139,12 @@ function TeacherHonors({ v }: { v: TeacherView }) {
           )}
         </Section>
       </div>
+      <Section title="Quizzes" note={`${KIND_LABEL.SQ} and ${KIND_LABEL.CQ}. Top 3 includes ties at the cutoff, and a mark of at least 50%.`}>
+        <QuizCards quizzes={quizzes} />
+      </Section>
+      <Section title="Exam papers" note="Mean and spread. Fail is under 50%.">
+        <StatsTable rows={exams} />
+      </Section>
     </div>
   );
 }
@@ -158,15 +158,15 @@ function StudentHonors({ v }: { v: StudentView }) {
   const quizzes = [...v.sq, ...v.cq].filter((q) => shown.has(q.id)).map((q) => ({ ...q, stats: byId.get(q.id)?.stats ?? { n: 0, mean: null, sd: null, fail: 0, absent: 0 } }));
   return (
     <div className="space-y-6">
-      <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. Statistics for the class, and the top 3 names for each quiz.`} actions={<StudentClassPicker v={v} />} />
+      <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. Placements first, then quiz statistics. Exam papers are at the bottom.`} actions={<StudentClassPicker v={v} />} />
+      <Board rows={v.board} />
       <PaperFilter selected={selected} onSelected={setSelected} hint="The placement leaderboard stays for the whole term." />
-      <Section title="Exam papers" note="Class figures only. Individual scores stay on your dashboard.">
-        {listed.some((p) => EXAM.includes(p.kind)) && exams.length === 0 ? <Empty>No exam papers match this choice.</Empty> : <StatsTable rows={exams} />}
-      </Section>
       <Section title="Quizzes" note="Top 3 names. Scores of other students are not shown.">
         {listed.some((p) => p.kind === "SQ" || p.kind === "CQ") && quizzes.length === 0 ? <Empty>No quizzes match this choice.</Empty> : <QuizCards quizzes={quizzes} />}
       </Section>
-      <Board rows={v.board} />
+      <Section title="Exam papers" note="Class figures only. Individual scores stay on your dashboard.">
+        {listed.some((p) => EXAM.includes(p.kind)) && exams.length === 0 ? <Empty>No exam papers match this choice.</Empty> : <StatsTable rows={exams} />}
+      </Section>
     </div>
   );
 }

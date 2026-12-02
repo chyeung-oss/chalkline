@@ -10,9 +10,9 @@ export type Database = {
         Relationships: [{ foreignKeyName: "assessments_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] }];
       };
       classes: {
-        Row: { created_at: string; id: string; name: string; term: string };
-        Insert: { created_at?: string; id?: string; name: string; term: string };
-        Update: { created_at?: string; id?: string; name?: string; term?: string };
+        Row: { created_at: string; id: string; name: string; paper2: boolean; term: string };
+        Insert: { created_at?: string; id?: string; name: string; paper2?: boolean; term: string };
+        Update: { created_at?: string; id?: string; name?: string; paper2?: boolean; term?: string };
         Relationships: [];
       };
       scores: {

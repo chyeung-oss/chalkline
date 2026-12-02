@@ -272,10 +272,31 @@ export function bestImprovement(assessments: Assessment[], students: Student[], 
 }
 
 export interface RequizItem { assessmentId: string; title: string; kind: Kind; studentId: string; pct: number | "ABS"; done: boolean }
+const NOT_REQUIZ = ["jfq", "post term test follow up quiz", "post exam follow up quiz"];
+
+/** JFQ and the post-test follow-up quizzes are not re-quiz papers. */
+export function isRequizPaper(title: string): boolean {
+  const name = title.trim().toLowerCase();
+  return !NOT_REQUIZ.some((phrase) => name.includes(phrase));
+}
+
+/** Form 1–6 from a class name such as S4A or S1M1. */
+export function formLevel(className: string): number | null {
+  const match = className.trim().toUpperCase().match(/^S([1-6])/);
+  return match ? Number(match[1]) : null;
+}
+
+/** S1 and S2 never show Paper 2. Any other class shows it only when it was created with Paper 2. */
+export function showsPaper2(className: string, paper2: boolean): boolean {
+  const level = formLevel(className);
+  if (level === 1 || level === 2) return false;
+  return paper2;
+}
+
 export function requizItems(assessments: Assessment[], students: Student[], map: ScoreMap): RequizItem[] {
   const out: RequizItem[] = [];
   for (const a of [...assessments].sort((x, y) => x.position - y.position)) {
-    if (a.kind !== "SQ" && a.kind !== "CQ") continue;
+    if ((a.kind !== "SQ" && a.kind !== "CQ") || !isRequizPaper(a.title)) continue;
     for (const s of students) {
       const sc = map.get(key(a.id, s.id));
       const p = entryPct(a, sc);
@@ -385,22 +406,35 @@ export function portalRoleFromUser(user: {
   });
 }
 
-/** Parse pasted roster lines: student number, class, class number, name (tab or comma separated). */
+function rosterFields(line: string): { student_number: string; class_label: string; class_number: number; name: string } | null {
+  const trimmed = line.trim();
+  const spaced = trimmed.match(/^(\S+)\s+(\d*[A-Za-z][A-Za-z0-9]*?)(\d+)\s+(.+)$/);
+  if (spaced && !trimmed.includes("\t") && !trimmed.includes(",")) {
+    const classNumber = Number(spaced[3]);
+    if (!Number.isInteger(classNumber)) return null;
+    return { student_number: spaced[1]!, class_label: spaced[2]!, class_number: classNumber, name: spaced[4]!.trim() };
+  }
+  const parts = trimmed.split(/\t|,/).map((p) => p.trim());
+  const [num, cls, cno, ...rest] = parts;
+  const name = rest.join(" ").trim();
+  const n = Number(cno);
+  if (!num || !cls || !Number.isInteger(n) || !name) return null;
+  return { student_number: num, class_label: cls, class_number: n, name };
+}
+
+/** Parse pasted roster lines: student number, class, class number, name. */
 export function parseRoster(text: string) {
   const rows: { student_number: string; class_label: string; class_number: number; name: string }[] = [];
   const errors: string[] = [];
   text.split(/\r?\n/).forEach((line, i) => {
     if (!line.trim()) return;
-    const parts = line.split(/\t|,/).map((p) => p.trim());
-    const [num, cls, cno, ...rest] = parts;
-    const name = rest.join(" ").trim();
-    const n = Number(cno);
-    if (!num || !cls || !Number.isInteger(n) || !name) {
-      if (i === 0 && !/^\d/.test(num ?? "")) return; // header row
+    const row = rosterFields(line);
+    if (!row) {
+      if (i === 0 && !/^\d/.test(line.trim()) && !/^hlc/i.test(line.trim())) return;
       errors.push(`Line ${i + 1}: "${line.trim()}"`);
       return;
     }
-    rows.push({ student_number: num, class_label: cls, class_number: n, name });
+    rows.push(row);
   });
   return { rows, errors };
 }

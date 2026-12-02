@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, identityFromEmail, portalRole, rosterRowMatchesSession, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, buildScoreMap, type Assessment, type Score } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, buildScoreMap, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -145,6 +145,31 @@ describe("scoring rules", () => {
       { assessment_id: "h3", student_id: "s", grade: "B+", score: null, absent: false, requiz_done: false },
     ]);
     expect(homeworkACount(as, "s", map)).toBe(2);
+  });
+  it("leaves JFQ and follow-up quizzes out of the re-quiz list", () => {
+    const titles = ["SQ1a", "JFQ 1 Factorization I", "Post Term Test Follow Up Quiz", "Chapter 3 post exam follow up quiz", "SQ2a"];
+    const as: Assessment[] = titles.map((title, i) => ({ id: `a${i}`, kind: "SQ", title, total: 10, position: i }));
+    const students: Student[] = [{ id: "s", student_number: "HLC230009", class_label: "4A", class_number: 1, name: "Nadia" }];
+    const map = buildScoreMap(as.map((a) => ({ assessment_id: a.id, student_id: "s", grade: null, score: 1, absent: false, requiz_done: false })));
+    expect(isRequizPaper("jfq")).toBe(false);
+    expect(requizItems(as, students, map).map((r) => r.title)).toEqual(["SQ1a", "SQ2a"]);
+  });
+  it("keeps Paper 2 off S1 and S2, and off a class that declined it", () => {
+    expect(formLevel("S4A")).toBe(4);
+    expect(formLevel("s1m1")).toBe(1);
+    expect(showsPaper2("S1M1", true)).toBe(false);
+    expect(showsPaper2("S2C", true)).toBe(false);
+    expect(showsPaper2("S3A", true)).toBe(true);
+    expect(showsPaper2("S4A", false)).toBe(false);
+    expect(showsPaper2("S6B", true)).toBe(true);
+    expect(computeA3(80, null)).toBe(160);
+  });
+  it("reads the class roster example", () => {
+    expect(parseRoster("HLC123456 1A1 Chan Tai Man (Tom)")).toEqual({
+      rows: [{ student_number: "HLC123456", class_label: "1A", class_number: 1, name: "Chan Tai Man (Tom)" }],
+      errors: [],
+    });
+    expect(parseRoster("230101\t1M1\t1\tCHAN Tai Man").rows[0]).toMatchObject({ student_number: "230101", class_label: "1M1", class_number: 1 });
   });
   it("a re-quiz email uses the student number and names the quiz", () => {
     expect(requizAddress("230101")).toBe("230101@hlc.edu.hk");
