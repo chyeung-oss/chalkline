@@ -325,6 +325,22 @@ export const SCHOOL_DOMAIN = "hlc.edu.hk";
 export const TEACHER_EMAILS = ["chyeung@hlc.edu.hk"] as const;
 export const TEACHER_EMAIL = TEACHER_EMAILS[0];
 
+/** Only the selected rows that are real re-quiz papers. Unselected students are not included. */
+export function requizOutbound(
+  pairs: { assessmentId: string; studentId: string }[],
+  items: RequizItem[],
+  students: { id: string; name: string; student_number: string }[],
+) {
+  const allowed = new Map(items.map((row) => [`${row.assessmentId}:${row.studentId}`, row]));
+  return pairs.flatMap((pair) => {
+    const row = allowed.get(`${pair.assessmentId}:${pair.studentId}`);
+    const student = students.find((item) => item.id === pair.studentId);
+    const to = student ? requizAddress(student.student_number) : null;
+    if (!row || !student || !to || !isRequizPaper(row.title)) return [];
+    return [{ to, name: student.name, title: row.title, from: TEACHER_EMAIL, ...requizMessage(row.title) }];
+  });
+}
+
 const STUDENT_LOCAL = /^(?:hlc\d+|\d+)$/;
 
 export type SchoolEmail =

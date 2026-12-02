@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
-import { GRADES, KINDS, parseRoster, portalRole, requizAddress, requizItems, requizMessage, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
+import { GRADES, KINDS, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
 
@@ -131,7 +131,7 @@ export const createClass = createServerFn({ method: "POST" })
     return { ok: true as const, id: c.data.id, count: rows.length };
   });
 
-const MAIL_BLOCKED = "Mail cannot be sent from this app yet. It can only reach Supabase project rynkkwkmnrpjqvhbkxfs with the publishable key. That project has no Edge Function, and the app has no Resend, SMTP, or other mail credential. Supabase Auth mail is only for sign-in messages, not a re-quiz note.";
+const MAIL_BLOCKED = "The Vercel site cannot send this mail. Gmail for chyeung@hlc.edu.hk is connected to the Cursor project, and that connection is not available to hlc-grading.vercel.app. The site's Google sign-in does not include permission to send mail, and there is no Gmail token on the server.";
 
 export const sendRequizRequests = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -141,23 +141,17 @@ export const sendRequizRequests = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     mustTeach(context);
     const ids = [...new Set(data.pairs.map((pair) => pair.assessmentId))];
-    const found = await context.supabase.from("assessments").select("id,class_id,kind").in("id", ids);
+    const found = await context.supabase.from("assessments").select("id,class_id,kind,title").in("id", ids);
     if (found.error || !found.data?.length) throw new Error("Could not find those quizzes");
     const classIds = new Set(found.data.map((row) => row.class_id));
     if (classIds.size !== 1) throw new Error("Choose quizzes from one class");
     if (found.data.some((row) => row.kind !== "SQ" && row.kind !== "CQ")) throw new Error("Re-quiz requests are only for section and chapter quizzes");
+    if (found.data.some((row) => !isRequizPaper(row.title))) throw new Error("JFQ and post-test follow-up quizzes are not emailed.");
     const classId = found.data[0]!.class_id;
     const loaded = await loadClass(context.supabase, classId);
     if (!loaded) throw new Error("Class not found");
-    const allowed = new Map(requizItems(loaded.assessments, loaded.students, loaded.map).map((row) => [`${row.assessmentId}:${row.studentId}`, row]));
-    const prepared = data.pairs.flatMap((pair) => {
-      const row = allowed.get(`${pair.assessmentId}:${pair.studentId}`);
-      const student = loaded.students.find((item) => item.id === pair.studentId);
-      const to = student ? requizAddress(student.student_number) : null;
-      if (!row || !to) return [];
-      return [{ to, name: student!.name, title: row.title, ...requizMessage(row.title) }];
-    });
-    if (prepared.length === 0) throw new Error("None of the selected rows can be emailed");
+    const prepared = requizOutbound(data.pairs, requizItems(loaded.assessments, loaded.students, loaded.map), loaded.students);
+    if (prepared.length !== data.pairs.length) throw new Error("Only selected re-quiz rows can be emailed.");
     return { ok: false as const, blocked: MAIL_BLOCKED, prepared };
   });
 

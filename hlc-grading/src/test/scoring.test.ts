@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, buildScoreMap, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, buildScoreMap, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -153,6 +153,16 @@ describe("scoring rules", () => {
     const map = buildScoreMap(as.map((a) => ({ assessment_id: a.id, student_id: "s", grade: null, score: 1, absent: false, requiz_done: false })));
     expect(isRequizPaper("jfq")).toBe(false);
     expect(requizItems(as, students, map).map((r) => r.title)).toEqual(["SQ1a", "SQ2a"]);
+    const items = requizItems(as, students, map);
+    const sent = requizOutbound([{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a1", studentId: "s" }], items, students);
+    expect(sent).toEqual([{
+      to: "HLC230009@hlc.edu.hk",
+      name: "Nadia",
+      title: "SQ1a",
+      from: "chyeung@hlc.edu.hk",
+      subject: "Re-quiz: SQ1a",
+      text: "Please come find your teacher for a re-quiz on SQ1a.",
+    }]);
   });
   it("keeps Paper 2 off S1 and S2, and off a class that declined it", () => {
     expect(formLevel("S4A")).toBe(4);

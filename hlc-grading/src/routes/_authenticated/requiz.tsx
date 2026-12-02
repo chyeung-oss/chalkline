@@ -98,7 +98,7 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
         {confirming && (
           <div className="mb-4 rounded-md border bg-accent p-4">
             <h3 className="font-semibold">Send only these requests?</h3>
-            <p className="mt-1 text-sm text-muted-foreground">Each student is emailed at their school address. Nobody else in the class is included.</p>
+            <p className="mt-1 text-sm text-muted-foreground">After you press Send, each selected student is emailed from chyeung@hlc.edu.hk at their student number @hlc.edu.hk. The note asks them to come find you and names the quiz. Nobody else is included.</p>
             <ul className="mt-3 space-y-2 text-sm">
               {chosen.map((row) => (
                 <li key={rowKey(row)}>
