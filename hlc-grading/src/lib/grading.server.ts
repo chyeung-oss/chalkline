@@ -37,9 +37,6 @@ export async function loadClass(db: Client, classId: string) {
 }
 type Loaded = NonNullable<Awaited<ReturnType<typeof loadClass>>>;
 
-const pctOut = (p: number | "ABS" | null): number | "ABS" | null => (p === null ? null : p === "ABS" ? "ABS" : Math.round(p * 10) / 10);
-const round1 = (n: number | null) => (n == null ? null : Math.round(n * 10) / 10);
-
 export interface PaperStat {
   assessmentId: string;
   mean: number | null;
@@ -69,9 +66,9 @@ function paperRows(assessments: Assessment[], studentId: string, map: ScoreMap, 
       grade: sc?.grade ?? null,
       score: sc && !sc.absent ? sc.score : null,
       absent: !!sc?.absent,
-      pct: pctOut(entryPct(a, sc)),
-      average: round1(st.mean),
-      stats: { n: st.n, mean: round1(st.mean), sd: round1(st.sd), fail: st.fail, absent: st.absent },
+      pct: entryPct(a, sc),
+      average: st.mean,
+      stats: { n: st.n, mean: st.mean, sd: st.sd, fail: st.fail, absent: st.absent },
     };
   });
 }
@@ -84,7 +81,7 @@ export function buildTeacherView(d: Loaded) {
       id: a.id, title: a.title, kind: a.kind, total: a.total,
       stats: assessmentStats(a, students, map),
       top3: assessmentTop3(a, students, map).map((p) => ({ ...p, name: name(p.studentId) })),
-      marks: Object.fromEntries(students.map((s) => [s.id, pctOut(entryPct(a, map.get(key(a.id, s.id))))])),
+      marks: Object.fromEntries(students.map((s) => [s.id, entryPct(a, map.get(key(a.id, s.id)))])),
     }));
   const board = leaderboard(assessments, students, map);
   return {
@@ -121,7 +118,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
   const name = (id: string) => students.find((s) => s.id === id)?.name ?? "";
   const tops = (k: Kind) => assessments.filter((a) => a.kind === k).map((a) => ({
     id: a.id, title: a.title, kind: a.kind,
-    mine: pctOut(entryPct(a, map.get(key(a.id, me.id)))),
+    mine: entryPct(a, map.get(key(a.id, me.id))),
     top3: assessmentTop3(a, students, map).map((p) => ({ rank: p.rank, name: name(p.studentId), isMe: p.studentId === me.id })),
   }));
   const board = leaderboard(assessments, students, map);
@@ -211,7 +208,7 @@ export function buildStudentViewSafe(d: Loaded, studentId: string, classes: { id
   if (!me) throw new Error("Student not found");
   const tops = (k: Kind) => assessments.filter((a) => a.kind === k).map((a) => ({
     id: a.id, title: a.title, kind: a.kind,
-    mine: pctOut(entryPct(a, map.get(key(a.id, me.id)))),
+    mine: entryPct(a, map.get(key(a.id, me.id))),
     top3: highlights.top3.filter((p) => p.assessmentId === a.id).map((p) => ({ rank: p.rank, name: p.name, isMe: p.isMe })),
   }));
   return {

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { KIND_LABEL, type Kind } from "@/lib/scoring";
+import { displayMark, KIND_LABEL, type Kind } from "@/lib/scoring";
 import { cn } from "@/lib/utils";
 
 export function AssessmentName({ name, kind, align = "start" }: { name: string; kind: Kind; align?: "start" | "end" }) {
@@ -11,10 +11,10 @@ export function AssessmentName({ name, kind, align = "start" }: { name: string; 
   );
 }
 
-export function fmt(v: number | string | null | undefined, digits = 1) {
+export function fmt(v: number | string | null | undefined) {
   if (v == null) return "—";
   if (typeof v === "string") return v;
-  return v.toFixed(digits);
+  return displayMark(v);
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
@@ -50,7 +50,7 @@ export function Mark({ v, total }: { v: number | "ABS" | null; total?: number | 
   if (v === "ABS") return <span className="font-medium text-warning">ABS</span>;
   return (
     <span className={cn(v < 50 && "font-medium text-destructive")}>
-      {v.toFixed(0)}%{total ? <span className="ml-1 text-xs text-muted-foreground">/{total}</span> : null}
+      {displayMark(v)}%{total ? <span className="ml-1 text-xs text-muted-foreground">/{total}</span> : null}
     </span>
   );
 }

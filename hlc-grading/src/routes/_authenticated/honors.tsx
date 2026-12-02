@@ -76,7 +76,7 @@ function QuizCards({ quizzes }: { quizzes: { id: string; title: string; kind: Ki
         <article key={q.id} className="rounded-md border bg-background p-4">
           <AssessmentName name={q.title} kind={q.kind} />
           <dl className="mt-3 grid grid-cols-5 gap-2 text-center text-xs">
-            {[["Mean", q.stats.mean == null ? "—" : `${fmt(q.stats.mean, 0)}%`], ["SD", fmt(q.stats.sd, 0)], ["Sat", q.stats.n], ["Fail", q.stats.fail], ["Absent", q.stats.absent]].map(([l, x]) => (
+            {[["Mean", q.stats.mean == null ? "—" : `${fmt(q.stats.mean)}%`], ["SD", fmt(q.stats.sd)], ["Sat", q.stats.n], ["Fail", q.stats.fail], ["Absent", q.stats.absent]].map(([l, x]) => (
               <div key={String(l)} className="rounded-md bg-muted px-1 py-2">
                 <dd className="font-serif text-lg font-semibold">{x}</dd>
                 <dt className="text-muted-foreground">{l}</dt>
@@ -90,7 +90,7 @@ function QuizCards({ quizzes }: { quizzes: { id: string; title: string; kind: Ki
                 <li key={i} className={cn("flex items-center gap-2 text-sm", p.isMe && "font-semibold text-primary")}>
                   <RankBadge rank={p.rank} />
                   <span className="flex-1">{p.name}{p.isMe ? " (you)" : ""}</span>
-                  {p.pct != null && <span className="text-muted-foreground">{p.pct.toFixed(0)}%</span>}
+                  {p.pct != null && <span className="text-muted-foreground">{fmt(p.pct)}%</span>}
                 </li>
               ))}
             </ol>
@@ -135,9 +135,9 @@ function TeacherHonors({ v }: { v: TeacherView }) {
                 <tbody>{v.improvement.rows.slice(0, 8).map((r, i) => (
                   <tr key={r.studentId} className={i === 0 ? "bg-accent/60" : ""}>
                     <td className="font-medium">{r.name}</td>
-                    <td className="text-right">{r.from.toFixed(0)}%</td>
-                    <td className="text-right">{r.to.toFixed(0)}%</td>
-                    <td className={cn("text-right font-semibold", r.delta > 0 ? "text-success" : r.delta < 0 && "text-destructive")}>{r.delta > 0 ? "+" : ""}{r.delta.toFixed(0)}</td>
+                    <td className="text-right">{fmt(r.from)}%</td>
+                    <td className="text-right">{fmt(r.to)}%</td>
+                    <td className={cn("text-right font-semibold", r.delta > 0 ? "text-success" : r.delta < 0 && "text-destructive")}>{r.delta > 0 ? "+" : ""}{fmt(r.delta)}</td>
                   </tr>
                 ))}</tbody>
               </table>

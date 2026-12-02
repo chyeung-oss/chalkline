@@ -7,7 +7,7 @@ import { Plus, Save } from "lucide-react";
 import { addAssessment, getEntrySheet, saveScores } from "@/lib/grading.functions";
 import { useAppState } from "@/lib/app-state";
 import { findStudentIndex } from "@/lib/find-student";
-import { GRADES, KINDS, KIND_LABEL, isGrade, type Kind } from "@/lib/scoring";
+import { displayMark, GRADES, KINDS, KIND_LABEL, isGrade, type Kind } from "@/lib/scoring";
 import { AssessmentName, Empty, PageHeader, tableCls } from "@/components/portal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -230,7 +230,7 @@ function EntryPage() {
                               }}
                               className={cn("h-8 w-32 uppercase", p && !p.ok && "border-destructive bg-destructive/5")} />
                           </td>
-                          <td className={cn("text-right", pct != null && pct < 50 && "text-destructive")}>{pct == null ? (p?.ok && p.absent ? "ABS" : "") : pct.toFixed(0)}</td>
+                          <td className={cn("text-right", pct != null && pct < 50 && "text-destructive")}>{pct == null ? (p?.ok && p.absent ? "ABS" : "") : displayMark(pct)}</td>
                         </tr>
                       );
                     })}

@@ -117,6 +117,11 @@ export interface Websams {
   components: Record<keyof typeof CA_WEIGHTS, number | null>;
 }
 
+/** Screen text only. Category averages, weights, earned, available, A1, A2, A3, and the report-card total stay exact until this. */
+export function displayMark(value: number): string {
+  return value.toFixed(1);
+}
+
 export function computeA2(
   components: Record<keyof typeof CA_WEIGHTS, number | null>,
   weights?: Partial<Record<keyof typeof CA_WEIGHTS, number>>,

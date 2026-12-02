@@ -49,7 +49,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
                   const counted = row.absent + row.sat;
                   const mark = row.continuous;
                   const missed = mark.counted - mark.sat;
-                  const countLabel = (n: number) => Number.isInteger(n) ? String(n) : n.toFixed(1);
+                  const countLabel = (n: number) => fmt(n);
                   return (
                     <tr key={row.studentId}>
                       <td className="text-muted-foreground">{row.classNumber}</td>

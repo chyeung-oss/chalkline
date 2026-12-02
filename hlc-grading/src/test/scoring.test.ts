@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, identityFromEmail, portalRole, rosterRowMatchesSession, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, buildScoreMap, type Assessment, type Score } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, identityFromEmail, portalRole, rosterRowMatchesSession, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, buildScoreMap, type Assessment, type Score } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -91,6 +91,32 @@ describe("scoring rules", () => {
     expect(mark.a3).toBeNull();
     expect(mark.a2).toBeCloseTo((27.75 + 16.12 + 16.3 + 8.8) / 80 * 200);
     expect(mark.overall).toBeCloseTo(164 * 0.2 + (mark.a2 ?? 0) * 0.4);
+  });
+  it("keeps Nadia's A2 exact and rounds only the displayed mark", () => {
+    const papers: Assessment[] = [
+      ["hw1", "HW", null], ["hw2", "HW", null], ["hw3", "HW", null], ["hw4", "HW", null],
+      ["sq1", "SQ", 14], ["jfq1", "SQ", 14], ["sq1b", "SQ", 19], ["jfq2", "SQ", 28], ["jfq3", "SQ", 12],
+      ["sq2a", "SQ", 31], ["jfq4", "SQ", 20], ["sq3a", "SQ", 48], ["sq3b", "SQ", 56], ["jfq5a", "SQ", 16],
+      ["jfq5b", "SQ", 18], ["sq4a", "SQ", 19], ["sq5a", "SQ", 13],
+      ["cq1", "CQ", 28], ["cq2", "CQ", 35], ["cq3", "CQ", 26], ["cq4", "CQ", 34], ["cq5", "CQ", 43],
+      ["daily", "DAILY", null], ["term", "TERM", 70], ["mock", "MOCK", null],
+    ].map(([id, kind, total], position) => ({ id: id as string, kind: kind as Assessment["kind"], title: id as string, total: total as number | null, position }));
+    const grade = (assessment_id: string, letter: string): Score => ({ assessment_id, student_id: "nadia", grade: letter, score: null, absent: false, requiz_done: false });
+    const score = (assessment_id: string, value: number | null, absent = false): Score => ({ assessment_id, student_id: "nadia", grade: null, score: value, absent, requiz_done: false });
+    const map = buildScoreMap([
+      grade("hw1", "C-"), grade("hw2", "C"), grade("hw3", "C-"), grade("hw4", "A-"),
+      score("sq1", 8), score("jfq1", 6), score("sq1b", 8), score("jfq2", 6), score("jfq3", 6),
+      score("sq2a", 18), score("jfq4", 20), score("sq3a", null, true), score("sq3b", 22.5),
+      score("jfq5a", 4), score("jfq5b", 6), score("sq4a", 8), score("sq5a", 1),
+      score("cq1", 5), score("cq2", 8), score("cq3", 9), score("cq4", 9), score("cq5", 17),
+      score("term", 31),
+    ]);
+    const mark = computeWebsams("nadia", papers, map);
+    expect(mark.a2).not.toBe(78.3);
+    expect(mark.components.SQ).not.toBe(43.3);
+    expect(displayMark(mark.a2 ?? 0)).toBe("78.3");
+    expect(displayMark(mark.a1 ?? 0)).toBe("88.6");
+    expect(displayMark(mark.overall ?? 0)).toBe("49.0");
   });
   it("quiz absence counts an absence and ignores a blank score", () => {
     const as: Assessment[] = [
