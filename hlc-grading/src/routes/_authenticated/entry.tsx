@@ -46,6 +46,7 @@ function EntryPage() {
   const [dirty, setDirty] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [dateDraft, setDateDraft] = useState("");
+  const [dueDraft, setDueDraft] = useState("");
   const [newName, setNewName] = useState("");
   const [newDate, setNewDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Hong_Kong" }));
   const [newKind, setNewKind] = useState<Kind>("CQ");
@@ -75,6 +76,7 @@ function EntryPage() {
     setTotal(current.total == null ? "" : String(current.total));
     setNameDraft(current.title);
     setDateDraft(current.givenOn ?? "");
+    setDueDraft(current.correctionDue ?? "");
     setDirty(false);
   }, [current?.id, sheet.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -91,6 +93,7 @@ function EntryPage() {
       assessmentId: current!.id,
       title: nameDraft.trim(),
       givenOn: dateDraft || null,
+      correctionDue: dueDraft || null,
       total: needsTotal ? totalNum : null,
       entries: students.map((s) => { const p = parsed[s.id]; return p?.ok ? { student_id: s.id, grade: p.grade, score: p.score, absent: p.absent } : null; }).filter((x): x is NonNullable<typeof x> => !!x),
     } }),
@@ -179,6 +182,10 @@ function EntryPage() {
                 <div className="space-y-1">
                   <Label htmlFor="assessment-date" className="text-xs">Date</Label>
                   <Input id="assessment-date" type="date" value={dateDraft} onChange={(e) => { setDateDraft(e.target.value); setDirty(true); }} className="h-9 w-40" />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="correction-due" className="text-xs">Correction deadline</Label>
+                  <Input id="correction-due" type="date" value={dueDraft} onChange={(e) => { setDueDraft(e.target.value); setDirty(true); }} className="h-9 w-40" />
                 </div>
                 {needsTotal && (
                   <div className="space-y-1">

@@ -4,9 +4,9 @@ export type Database = {
   public: {
     Tables: {
       assessments: {
-        Row: { class_id: string; created_at: string; given_on: string | null; id: string; kind: string; position: number; title: string; total: number | null };
-        Insert: { class_id: string; created_at?: string; given_on?: string | null; id?: string; kind: string; position?: number; title: string; total?: number | null };
-        Update: { class_id?: string; created_at?: string; given_on?: string | null; id?: string; kind?: string; position?: number; title?: string; total?: number | null };
+        Row: { class_id: string; correction_due: string | null; created_at: string; given_on: string | null; id: string; kind: string; position: number; title: string; total: number | null };
+        Insert: { class_id: string; correction_due?: string | null; created_at?: string; given_on?: string | null; id?: string; kind: string; position?: number; title: string; total?: number | null };
+        Update: { class_id?: string; correction_due?: string | null; created_at?: string; given_on?: string | null; id?: string; kind?: string; position?: number; title?: string; total?: number | null };
         Relationships: [{ foreignKeyName: "assessments_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] }];
       };
       classes: {
@@ -22,6 +22,15 @@ export type Database = {
         Relationships: [
           { foreignKeyName: "scores_assessment_id_fkey"; columns: ["assessment_id"]; isOneToOne: false; referencedRelation: "assessments"; referencedColumns: ["id"] },
           { foreignKeyName: "scores_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+        ];
+      };
+      corrections: {
+        Row: { assessment_id: string; blank: boolean; has_green: boolean; storage_path: string; student_id: string; uploaded_at: string };
+        Insert: { assessment_id: string; blank: boolean; has_green: boolean; storage_path: string; student_id: string; uploaded_at?: string };
+        Update: { assessment_id?: string; blank?: boolean; has_green?: boolean; storage_path?: string; student_id?: string; uploaded_at?: string };
+        Relationships: [
+          { foreignKeyName: "corrections_assessment_id_fkey"; columns: ["assessment_id"]; isOneToOne: false; referencedRelation: "assessments"; referencedColumns: ["id"] },
+          { foreignKeyName: "corrections_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
         ];
       };
       students: {

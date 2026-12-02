@@ -11,12 +11,12 @@ export async function loadClass(db: Client, classId: string) {
   const [c, st, as] = await Promise.all([
     db.from("classes").select("id,name,term,paper2").eq("id", classId).maybeSingle(),
     db.from("students").select("id,student_number,class_label,class_number,name").eq("class_id", classId).order("class_number"),
-    db.from("assessments").select("id,kind,title,total,position,given_on").eq("class_id", classId).order("given_on", { ascending: true, nullsFirst: false }).order("position"),
+    db.from("assessments").select("id,kind,title,total,position,given_on,correction_due").eq("class_id", classId).order("given_on", { ascending: true, nullsFirst: false }).order("position"),
   ]);
   if (c.error || st.error || as.error) throw new Error("Could not load class data");
   if (!c.data) return null;
   const assessments: Assessment[] = (as.data ?? [])
-    .map((a) => ({ id: a.id, kind: a.kind as Kind, title: a.title, total: a.total == null ? null : Number(a.total), position: a.position, givenOn: a.given_on }))
+    .map((a) => ({ id: a.id, kind: a.kind as Kind, title: a.title, total: a.total == null ? null : Number(a.total), position: a.position, givenOn: a.given_on, correctionDue: a.correction_due }))
     .filter((a) => a.kind !== "FINAL2" || showsPaper2(c.data!.name, c.data!.paper2));
   const students: Student[] = (st.data ?? []).map((s) => ({
     id: s.id,
@@ -125,7 +125,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
   }));
   const board = leaderboard(assessments, students, map);
   const mine = board.find((r) => r.studentId === me.id);
-  const stats = new Map(assessments.filter((a) => isTestKind(a.kind)).map((a) => {
+  const stats = new Map(assessments.filter((a) => a.kind === "HW" || isTestKind(a.kind)).map((a) => {
     const s = assessmentStats(a, students, map);
     return [a.id, { assessmentId: a.id, ...s }] as const;
   }));

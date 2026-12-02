@@ -23,7 +23,7 @@ export const GRADE_VALUE: Record<Grade, number> = {
 };
 export const CA_WEIGHTS = { HW: 30, SQ: 20, CQ: 30, MOCK: 10, DAILY: 10 } as const;
 
-export interface Assessment { id: string; kind: Kind; title: string; total: number | null; position: number; givenOn?: string | null }
+export interface Assessment { id: string; kind: Kind; title: string; total: number | null; position: number; givenOn?: string | null; correctionDue?: string | null }
 export interface Student { id: string; student_number: string; class_label: string; class_number: number; name: string }
 export interface Score { assessment_id: string; student_id: string; grade: string | null; score: number | null; absent: boolean; requiz_done: boolean }
 
@@ -120,6 +120,13 @@ export interface Websams {
 /** Screen text only. Category averages, weights, earned, available, A1, A2, A3, and the report-card total stay exact until this. */
 export function displayMark(value: number): string {
   return value.toFixed(1);
+}
+
+/** Label beside a student's own score. The mean stays the class percentage already calculated for the paper. */
+export function classAverageBeside(kind: Kind, total: number | null, meanPercent: number | null): string | null {
+  if (meanPercent == null) return null;
+  if (kind !== "HW" && total != null && total > 0) return displayMark((meanPercent / 100) * total);
+  return `${displayMark(meanPercent)}%`;
 }
 
 export function computeA2(

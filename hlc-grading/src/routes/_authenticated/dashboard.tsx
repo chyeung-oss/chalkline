@@ -1,11 +1,16 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Award } from "lucide-react";
-import { useView } from "@/lib/app-state";
+import { toast } from "sonner";
+import { useAppState, useView } from "@/lib/app-state";
+import { uploadCorrection } from "@/lib/grading.functions";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
+import { classAverageBeside } from "@/lib/scoring";
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +36,26 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
   return (
     <div className="space-y-6">
       <PageHeader title={`Dashboard · ${v.cls.name} ${v.cls.term}`} subtitle="Absence and the continuous mark. Choose a student above to open that student's own dashboard." />
+      <Section title="HES detention (留堂)" note="A deadline with no photo, a blank photo, or a photo of the original paper with no green-pen corrections.">
+        {v.hes.length === 0 ? <Empty>No student is on the HES list.</Empty> : (
+          <div className="overflow-x-auto">
+            <table className={tableCls}>
+              <thead><tr><th className="w-16">No.</th><th>Name</th><th>Paper</th><th>Deadline</th><th>Outcome</th></tr></thead>
+              <tbody>
+                {v.hes.map((row) => (
+                  <tr key={`${row.assessmentId}:${row.studentId}`}>
+                    <td className="text-muted-foreground">{row.classNumber}</td>
+                    <td className="font-medium">{row.name}</td>
+                    <td>{row.title}</td>
+                    <td className="text-muted-foreground">{formatDate(row.due)}</td>
+                    <td>{row.line}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
       <Section title="Absence and continuous mark" note="A paper not entered yet is not an absence. Under half the continuous-assessment marks, the absence is red and the continuous mark is Absent.">
         {v.absence.length === 0 ? <Empty>No students yet.</Empty> : !quizzes && v.absence.every((row) => row.continuous.counted === 0) ? <Empty>No continuous assessment yet.</Empty> : (
           <div className="overflow-x-auto">
@@ -126,17 +151,18 @@ function PersonalDashboard({ v }: { v: StudentView }) {
         </div>
       </section>
       <PaperFilter selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and the performance counts stay for the whole term." />
-      <Section title="Marks" note="Homework, quizzes and papers, oldest first. Homework shows the grade. A paper shows the score and its total.">
+      <Section title="Marks" note="Homework, quizzes and papers, oldest first. The class average sits beside your score. Other students' marks stay hidden.">
         {v.papers.length === 0 ? <Empty>No work yet.</Empty> : shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
           <div className="overflow-x-auto">
             <table className={tableCls}>
-              <thead><tr><th className="w-32">Date</th><th>Work</th><th className="w-28 text-right">Score</th><th className="w-28 text-right">Total</th></tr></thead>
+              <thead><tr><th className="w-32">Date</th><th>Work</th><th className="w-28 text-right">Score</th><th className="w-36 text-right">Class average</th><th className="w-28 text-right">Total</th></tr></thead>
               <tbody>
                 {shown.map((p) => (
                   <tr key={p.id}>
                     <td className="text-muted-foreground">{formatDate(p.givenOn)}</td>
                     <td><AssessmentName name={p.title} kind={p.kind} /></td>
                     <td className="text-right font-medium">{mark(p)}</td>
+                    <td className="text-right text-muted-foreground">{classAverageBeside(p.kind, p.total, p.average) ?? "—"}</td>
                     <td className="text-right text-muted-foreground">{p.total == null ? "—" : p.total}</td>
                   </tr>
                 ))}
@@ -145,11 +171,79 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           </div>
         )}
       </Section>
+      <Corrections papers={v.corrections} />
       <Section title="Across the term" note="Oldest first. Your percentage and the class average. Other students' scores stay hidden.">
         {shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
           <ScoreTimeline points={shown.map((p) => ({ id: p.id, label: p.givenOn ? `${formatDate(p.givenOn).replace(/ \d{4}$/, "")} ${p.title}` : p.title, mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
         )}
       </Section>
     </div>
+  );
+}
+
+async function fileToJpeg(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not read that photo.");
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  if (!blob) throw new Error("Could not read that photo.");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+function Corrections({ papers }: { papers: StudentView["corrections"] }) {
+  const { role } = useAppState();
+  const qc = useQueryClient();
+  const send = useServerFn(uploadCorrection);
+  const upload = useMutation({
+    mutationFn: (input: { assessmentId: string; image: string }) => send({ data: input }),
+    onSuccess: (result) => {
+      toast(result.message);
+      void qc.invalidateQueries({ queryKey: ["view"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not upload"),
+  });
+  return (
+    <Section title="Corrections" note="Upload a photo of the paper with your green-pen corrections before the deadline.">
+      {papers.length === 0 ? <Empty>No correction deadline yet.</Empty> : (
+        <ul className="space-y-4">
+          {papers.map((paper) => (
+            <li key={paper.assessmentId} className="flex flex-wrap items-end justify-between gap-3 border-b pb-4 last:border-b-0 last:pb-0">
+              <div>
+                <AssessmentName name={paper.title} kind={paper.kind} />
+                <p className="mt-1 text-sm text-muted-foreground">Deadline {formatDate(paper.due)}</p>
+                {paper.note ? <p className="mt-1 text-sm">{paper.note}</p> : null}
+              </div>
+              <label className="text-sm">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/*"
+                  className="block text-sm"
+                  disabled={role !== "student" || upload.isPending}
+                  aria-label={`Upload green-pen correction for ${paper.title}`}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!file || role !== "student") return;
+                    void fileToJpeg(file).then((image) => upload.mutate({ assessmentId: paper.assessmentId, image })).catch((error: unknown) => {
+                      toast.error(error instanceof Error ? error.message : "Could not read that photo.");
+                    });
+                  }}
+                />
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   );
 }

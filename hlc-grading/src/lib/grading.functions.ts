@@ -1,9 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { correctionOutcome, hesTeacherLine, hongKongToday, inspectCorrectionBytes, type HesReason, type PhotoCheck } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
-import { GRADES, KINDS, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
+import { GRADES, KINDS, isRequizPaper, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
 
@@ -67,13 +68,14 @@ export const saveScores = createServerFn({ method: "POST" })
     assessmentId: z.string().uuid(),
     title: z.string().trim().min(1).max(80),
     givenOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    correctionDue: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     total: z.number().positive().nullable(),
     entries: z.array(entry),
   }).parse(d))
   .handler(async ({ context, data }) => {
     mustTeach(context);
     const db = context.supabase;
-    const up = await db.from("assessments").update({ total: data.total, title: data.title, given_on: data.givenOn }).eq("id", data.assessmentId);
+    const up = await db.from("assessments").update({ total: data.total, title: data.title, given_on: data.givenOn, correction_due: data.correctionDue }).eq("id", data.assessmentId);
     if (up.error) throw new Error(up.error.code === "23505" ? "That name is already used in this class." : "Could not save the assessment");
     const rows = data.entries.map((e) => ({ assessment_id: data.assessmentId, ...e, updated_at: new Date().toISOString() }));
     if (rows.length) {
@@ -180,6 +182,114 @@ function embeddedClass(value: ClassRow | ClassRow[] | null): ClassRow | null {
   return Array.isArray(value) ? value[0] ?? null : value;
 }
 
+type Db = Parameters<typeof loadClass>[0];
+type Loaded = NonNullable<Awaited<ReturnType<typeof loadClass>>>;
+
+async function readPhoto(db: Db, path: string): Promise<PhotoCheck | null> {
+  const file = await db.storage.from("corrections").download(path);
+  if (file.error || !file.data) return null;
+  const bytes = new Uint8Array(await file.data.arrayBuffer());
+  return inspectCorrectionBytes(bytes);
+}
+
+async function photosFor(db: Db, assessmentIds: string[], studentId?: string) {
+  const photos = new Map<string, PhotoCheck | null>();
+  if (!assessmentIds.length) return photos;
+  let query = db.from("corrections").select("assessment_id,student_id,storage_path").in("assessment_id", assessmentIds);
+  if (studentId) query = query.eq("student_id", studentId);
+  const rows = await query;
+  if (rows.error) throw new Error("Could not load correction photos");
+  const list = rows.data ?? [];
+  for (let i = 0; i < list.length; i += 4) {
+    const batch = list.slice(i, i + 4);
+    const checked = await Promise.all(batch.map(async (row) => [key(row.assessment_id, row.student_id), await readPhoto(db, row.storage_path)] as const));
+    for (const [id, photo] of checked) photos.set(id, photo);
+  }
+  return photos;
+}
+
+function studentCorrectionList(loaded: Loaded, studentId: string, photos: Map<string, PhotoCheck | null>, today: string) {
+  return loaded.assessments.filter((paper) => paper.correctionDue).map((paper) => {
+    const photo = photos.get(key(paper.id, studentId)) ?? null;
+    const outcome = correctionOutcome({ due: paper.correctionDue ?? null, today, photo });
+    return {
+      assessmentId: paper.id,
+      title: paper.title,
+      kind: paper.kind,
+      due: paper.correctionDue ?? "",
+      uploaded: photo != null,
+      accepted: photo != null && !photo.blank && photo.green,
+      note: outcome.studentNote,
+    };
+  });
+}
+
+async function hesForClass(db: Db, loaded: Loaded) {
+  const today = hongKongToday();
+  const papers = loaded.assessments.filter((paper) => paper.correctionDue);
+  const photos = await photosFor(db, papers.map((paper) => paper.id));
+  const rows: { studentId: string; name: string; classNumber: number; assessmentId: string; title: string; due: string; reason: HesReason; line: string }[] = [];
+  for (const paper of papers) {
+    for (const student of loaded.students) {
+      const photo = photos.has(key(paper.id, student.id)) ? photos.get(key(paper.id, student.id)) ?? null : null;
+      const outcome = correctionOutcome({ due: paper.correctionDue ?? null, today, photo });
+      if (!outcome.detain || !outcome.reason) continue;
+      rows.push({
+        studentId: student.id,
+        name: student.name,
+        classNumber: student.class_number,
+        assessmentId: paper.id,
+        title: paper.title,
+        due: paper.correctionDue ?? "",
+        reason: outcome.reason,
+        line: hesTeacherLine(outcome.reason),
+      });
+    }
+  }
+  return rows.sort((a, b) => a.classNumber - b.classNumber || a.title.localeCompare(b.title));
+}
+
+export const uploadCorrection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    assessmentId: z.string().uuid(),
+    image: z.string().min(32).max(7_000_000),
+  }).parse(d))
+  .handler(async ({ context, data }) => {
+    const id = who(context);
+    if (id.role !== "student" || !id.studentNumber) throw new Error("Only a student can upload a correction.");
+    const numbers = [...new Set([id.studentNumber, id.studentNumber.toUpperCase()])];
+    const found = await context.supabase.from("students").select("id,class_id,student_number").in("student_number", numbers);
+    if (found.error) throw new Error("Could not find your class record.");
+    const student = (found.data ?? []).find((row) => rosterRowMatchesSession(row.student_number, context.email));
+    if (!student) throw new Error("Could not find your class record.");
+    const paper = await context.supabase.from("assessments").select("id,class_id,correction_due").eq("id", data.assessmentId).maybeSingle();
+    if (paper.error || !paper.data || paper.data.class_id !== student.class_id) throw new Error("Could not find that paper.");
+    if (!paper.data.correction_due) throw new Error("This paper has no correction deadline.");
+    const bytes = Buffer.from(data.image.replace(/^data:image\/[a-z0-9.+-]+;base64,/i, ""), "base64");
+    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+    const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+    if (!jpeg && !png) throw new Error("Upload a JPEG or PNG photo of the corrected paper.");
+    const photo = inspectCorrectionBytes(new Uint8Array(bytes));
+    const path = `${student.id}/${data.assessmentId}.${jpeg ? "jpg" : "png"}`;
+    const stored = await context.supabase.storage.from("corrections").upload(path, bytes, {
+      upsert: true,
+      contentType: jpeg ? "image/jpeg" : "image/png",
+    });
+    if (stored.error) throw new Error("Could not store the photo.");
+    const saved = await context.supabase.from("corrections").upsert({
+      assessment_id: data.assessmentId,
+      student_id: student.id,
+      storage_path: path,
+      uploaded_at: new Date().toISOString(),
+      blank: photo.blank,
+      has_green: photo.green,
+    }, { onConflict: "assessment_id,student_id" });
+    if (saved.error) throw new Error("Could not save the correction.");
+    const outcome = correctionOutcome({ due: paper.data.correction_due, today: hongKongToday(), photo });
+    return { ok: true as const, accepted: !photo.blank && photo.green, message: outcome.studentNote ?? "Correction photo saved." };
+  });
+
 /** Teacher: whole-class view (or a student preview). Student: own marks plus top-3 names. */
 export const getView = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -192,12 +302,14 @@ export const getView = createServerFn({ method: "GET" })
         if (!st) throw new Error("Student not found");
         const d = await loadClass(context.supabase, st.class_id);
         if (!d) throw new Error("Class not found");
-        return buildStudentView(d, st.id, [{ id: d.cls.id, label: classLabel(d.cls) }]);
+        const dueIds = d.assessments.filter((paper) => paper.correctionDue).map((paper) => paper.id);
+        const photos = await photosFor(context.supabase, dueIds, st.id);
+        return { ...buildStudentView(d, st.id, [{ id: d.cls.id, label: classLabel(d.cls) }]), corrections: studentCorrectionList(d, st.id, photos, hongKongToday()) };
       }
       if (!data.classId) return { role: "empty" as const };
       const d = await loadClass(context.supabase, data.classId);
       if (!d) throw new Error("Class not found");
-      return buildTeacherView(d);
+      return { ...buildTeacherView(d), hes: await hesForClass(context.supabase, d) };
     }
     const number = id.studentNumber ?? "";
     if (id.role !== "student" || !number) return { role: "none" as const, studentNumber: number };
@@ -225,11 +337,16 @@ export const getView = createServerFn({ method: "GET" })
     ]);
     if (highlights.error || highlights.data == null) throw new Error("Could not load quiz names");
     if (stats.error || stats.data == null) throw new Error("Could not load class averages");
-    return buildStudentViewSafe(
-      loaded,
-      pick.id,
-      rows.map((r) => ({ id: r.class_id, label: classLabel(r.classes) })),
-      parseHighlight(highlights.data),
-      parsePaperStats(stats.data),
-    );
+    const dueIds = loaded.assessments.filter((paper) => paper.correctionDue).map((paper) => paper.id);
+    const photos = await photosFor(context.supabase, dueIds, pick.id);
+    return {
+      ...buildStudentViewSafe(
+        loaded,
+        pick.id,
+        rows.map((r) => ({ id: r.class_id, label: classLabel(r.classes) })),
+        parseHighlight(highlights.data),
+        parsePaperStats(stats.data),
+      ),
+      corrections: studentCorrectionList(loaded, pick.id, photos, hongKongToday()),
+    };
   });
