@@ -23,6 +23,19 @@ export function reviewMark(photo: PhotoCheck): ReviewMark {
   return "red";
 }
 
+/** The verdict saved with the photo. Reading it does not look at the pixels again. */
+export function photoFromVerdict(verdict: string | null): PhotoCheck | null {
+  if (verdict !== "blank" && verdict !== "unmarked" && verdict !== "not-corrected" && verdict !== "partial" && verdict !== "done") return null;
+  return { blank: verdict === "blank", accepted: verdict === "done" || verdict === "partial", verdict };
+}
+
+/** A mark saved on the row wins. Otherwise the saved verdict decides it. */
+export function storedMark(mark: string | null, verdict: string | null): ReviewMark {
+  if (mark === "red" || mark === "yellow" || mark === "green") return mark;
+  const photo = photoFromVerdict(verdict);
+  return photo ? reviewMark(photo) : "red";
+}
+
 export function correctionPaperStatus(pages: readonly { mark: ReviewMark | null; approved: boolean }[]): "approved" | "redo" | null {
   if (!pages.length) return null;
   return pages.every((page) => page.approved) ? "approved" : "redo";

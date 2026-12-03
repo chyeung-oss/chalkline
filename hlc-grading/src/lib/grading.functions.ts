@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { combinePages, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, hongKongToday, inspectCorrectionBytes, reviewMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
+import { combinePages, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
 import { GRADES, KINDS, isRequizPaper, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
@@ -207,29 +207,39 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof loadClass>>>;
 
 type StoredPage = { check: PhotoCheck | null; mark: ReviewMark | null; approved: boolean; mime: string | null; image: string | null };
 
-async function readStoredPhoto(db: Db, path: string): Promise<{ check: PhotoCheck; mime: string; image: string } | null> {
+async function readStoredImage(db: Db, path: string): Promise<{ mime: string; image: string } | null> {
   const file = await db.storage.from("corrections").download(path);
   if (file.error || !file.data) return null;
   const bytes = new Uint8Array(await file.data.arrayBuffer());
   const mime = bytes[0] === 0x89 && bytes[1] === 0x50 ? "image/png" : "image/jpeg";
-  return { check: inspectCorrectionBytes(bytes), mime, image: Buffer.from(bytes).toString("base64") };
+  return { mime, image: Buffer.from(bytes).toString("base64") };
+}
+
+type CorrectionRecord = { assessment_id: string; student_id: string; storage_path: string; page: number; mark: string | null; approved: boolean; verdict: string | null };
+
+async function correctionRecords(db: Db, assessmentIds: string[], studentId?: string) {
+  if (!assessmentIds.length) return [] as CorrectionRecord[];
+  let query = db.from("corrections").select("assessment_id,student_id,storage_path,page,mark,approved,verdict").in("assessment_id", assessmentIds);
+  if (studentId) query = query.eq("student_id", studentId);
+  const rows = await query;
+  if (rows.error) throw new Error("Could not load correction photos");
+  return [...(rows.data ?? [])].sort((a, b) => a.page - b.page);
+}
+
+function recordCheck(row: { verdict: string | null }): PhotoCheck {
+  return photoFromVerdict(row.verdict) ?? { blank: false, accepted: false, verdict: "not-corrected" };
 }
 
 async function photosFor(db: Db, assessmentIds: string[], studentId?: string) {
   const photos = new Map<string, StoredPage[]>();
-  if (!assessmentIds.length) return photos;
-  let query = db.from("corrections").select("assessment_id,student_id,storage_path,page,mark,approved").in("assessment_id", assessmentIds);
-  if (studentId) query = query.eq("student_id", studentId);
-  const rows = await query;
-  if (rows.error) throw new Error("Could not load correction photos");
-  const list = [...(rows.data ?? [])].sort((a, b) => a.page - b.page);
+  const list = await correctionRecords(db, assessmentIds, studentId);
   for (let i = 0; i < list.length; i += 4) {
     const batch = list.slice(i, i + 4);
     const checked = await Promise.all(batch.map(async (row) => {
-      const file = await readStoredPhoto(db, row.storage_path);
+      const file = await readStoredImage(db, row.storage_path);
       const stored: StoredPage = {
-        check: file?.check ?? null,
-        mark: row.mark === "red" || row.mark === "yellow" || row.mark === "green" ? row.mark : null,
+        check: recordCheck(row),
+        mark: storedMark(row.mark, row.verdict),
         approved: row.approved,
         mime: file?.mime ?? null,
         image: file?.image ?? null,
@@ -262,11 +272,13 @@ function studentCorrectionList(loaded: Loaded, studentId: string, photos: Map<st
 async function hesForClass(db: Db, loaded: Loaded) {
   const today = hongKongToday();
   const papers = loaded.assessments.filter((paper) => paper.correctionDue);
-  const photos = await photosFor(db, papers.map((paper) => paper.id));
+  const saved = await correctionRecords(db, papers.map((paper) => paper.id));
+  const photos = new Map<string, PhotoCheck[]>();
+  for (const row of saved) photos.set(key(row.assessment_id, row.student_id), [...(photos.get(key(row.assessment_id, row.student_id)) ?? []), recordCheck(row)]);
   const rows: { studentId: string; name: string; classNumber: number; assessmentId: string; title: string; due: string; reason: HesReason; line: string }[] = [];
   for (const paper of papers) {
     for (const student of loaded.students) {
-      const photo = combinePages((photos.get(key(paper.id, student.id)) ?? []).flatMap((page) => page.check ? [page.check] : []));
+      const photo = combinePages(photos.get(key(paper.id, student.id)) ?? []);
       const outcome = correctionOutcome({ due: paper.correctionDue ?? null, today, photo });
       if (!outcome.detain || !outcome.reason) continue;
       rows.push({
@@ -287,7 +299,7 @@ async function hesForClass(db: Db, loaded: Loaded) {
 async function savedCorrectionPhotos(db: Db, loaded: Loaded) {
   const ids = loaded.assessments.map((paper) => paper.id);
   if (!ids.length) return [];
-  const rows = await db.from("corrections").select("assessment_id,student_id,uploaded_at,page,mark,approved,storage_path").in("assessment_id", ids);
+  const rows = await db.from("corrections").select("assessment_id,student_id,uploaded_at,page,mark,approved,verdict,storage_path").in("assessment_id", ids);
   if (rows.error) throw new Error("Could not load correction photos");
   const papers = new Map(loaded.assessments.map((paper) => [paper.id, paper]));
   const students = new Map(loaded.students.map((student) => [student.id, student]));
@@ -298,8 +310,7 @@ async function savedCorrectionPhotos(db: Db, loaded: Loaded) {
       const paper = papers.get(row.assessment_id);
       const student = students.get(row.student_id);
       if (!paper || !student) return null;
-      const file = await readStoredPhoto(db, row.storage_path);
-      const stored = row.mark === "red" || row.mark === "yellow" || row.mark === "green" ? row.mark : null;
+      const file = await readStoredImage(db, row.storage_path);
       return {
         assessmentId: paper.id,
         title: paper.title,
@@ -308,7 +319,7 @@ async function savedCorrectionPhotos(db: Db, loaded: Loaded) {
         classNumber: student.class_number,
         page: row.page,
         uploadedAt: row.uploaded_at,
-        mark: stored ?? (file ? reviewMark(file.check) : "red"),
+        mark: storedMark(row.mark, row.verdict),
         approved: row.approved,
         mime: file?.mime ?? null,
         image: file?.image ?? null,
@@ -379,6 +390,8 @@ export const uploadCorrection = createServerFn({ method: "POST" })
       uploaded_at: new Date().toISOString(),
       blank: photo.blank,
       has_green: photo.accepted,
+      mark: reviewMark(photo),
+      verdict: photo.verdict,
     });
     if (saved.error) throw new Error("Could not save the correction.");
     return { ok: true as const, accepted: false, page, message: "This page was saved." };

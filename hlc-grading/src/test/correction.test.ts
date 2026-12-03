@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CORRECTION_APPROVED, CORRECTION_REJECTED, CORRECTION_SAVED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, inspectRgba, reviewMark } from "@/lib/correction";
+import { CORRECTION_APPROVED, CORRECTION_REJECTED, CORRECTION_SAVED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, inspectRgba, photoFromVerdict, reviewMark, storedMark } from "@/lib/correction";
 import { classAverageBeside } from "@/lib/scoring";
 
 function canvas(width: number, height: number, paint: (x: number, y: number, data: Uint8Array, offset: number) => void) {
@@ -123,6 +123,13 @@ describe("correction photo check", () => {
     expect(reviewMark({ blank: false, accepted: false, verdict: "not-corrected" })).toBe("red");
     expect(reviewMark({ blank: false, accepted: true, verdict: "partial" })).toBe("yellow");
     expect(reviewMark({ blank: false, accepted: true, verdict: "done" })).toBe("green");
+    expect(photoFromVerdict("done")).toEqual({ blank: false, accepted: true, verdict: "done" });
+    expect(photoFromVerdict("partial")).toEqual({ blank: false, accepted: true, verdict: "partial" });
+    expect(photoFromVerdict("blank")).toEqual({ blank: true, accepted: false, verdict: "blank" });
+    expect(photoFromVerdict(null)).toBeNull();
+    expect(storedMark("yellow", "done")).toBe("yellow");
+    expect(storedMark(null, "done")).toBe("green");
+    expect(storedMark(null, null)).toBe("red");
     expect(correctionPaperStatus([])).toBeNull();
     expect(correctionPaperStatus([{ mark: "yellow", approved: true }])).toBe("approved");
     expect(correctionPaperStatus([{ mark: "green", approved: false }])).toBe("redo");

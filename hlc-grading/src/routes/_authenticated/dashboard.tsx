@@ -270,8 +270,19 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
 
 const REVIEW_MARKS = ["red", "yellow", "green"] as const;
 
+function markPhrase(mark: (typeof REVIEW_MARKS)[number]): string {
+  if (mark === "green") return "No wrong mark, or every wrong mark is corrected.";
+  if (mark === "yellow") return "Partly done.";
+  return "Not done.";
+}
+
+function ColourMark({ mark }: { mark: (typeof REVIEW_MARKS)[number] }) {
+  return <span role="img" aria-label={markPhrase(mark)} className={cn("inline-block size-4 shrink-0 rounded-full border", mark === "green" ? "bg-green-700" : mark === "yellow" ? "bg-amber-300" : "bg-red-700")} />;
+}
+
 function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] }) {
   const [openStudent, setOpenStudent] = useState<string | null>(null);
+  const [hoverPage, setHoverPage] = useState<string | null>(null);
   const qc = useQueryClient();
   const setMark = useServerFn(setCorrectionReview);
   const approve = useServerFn(approveCorrection);
@@ -299,7 +310,7 @@ function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] 
     papers.set(photo.assessmentId, students);
   }
   return (
-    <Section title="Correction photos" note="Grouped by paper, then by student. A small preview stays on the row. Open a student to see the page. Approve it, then you may delete the photo. Students do not see these marks.">
+    <Section title="Correction photos" note="Grouped by paper, then by student. The preview grows when the pointer is over it. Approve a page, then you may delete the photo. Students do not see these marks.">
       {photos.length === 0 ? <Empty>No correction photos yet.</Empty> : [...papers.entries()].map(([, students]) => {
         const first = [...students.values()][0]?.[0];
         if (!first) return null;
@@ -319,8 +330,16 @@ function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] 
                       </button>
                       {pages.map((photo) => (
                         <div key={photo.page} className="flex items-center gap-2">
-                          {photo.image && photo.mime ? <img src={`data:${photo.mime};base64,${photo.image}`} alt="" className="h-16 w-12 rounded border object-cover" /> : null}
-                          <span className="text-xs text-muted-foreground">{photo.mark === "green" ? "Green" : photo.mark === "yellow" ? "Yellow" : "Red"}</span>
+                          {photo.image && photo.mime ? (
+                            <img
+                              src={`data:${photo.mime};base64,${photo.image}`}
+                              alt=""
+                              onMouseEnter={() => setHoverPage(`${key}:${photo.page}`)}
+                              onMouseLeave={() => setHoverPage((current) => current === `${key}:${photo.page}` ? null : current)}
+                              className={cn("cursor-zoom-in rounded border", hoverPage === `${key}:${photo.page}` ? "h-auto max-h-[80vh] w-auto max-w-2xl object-contain" : "h-16 w-12 object-cover")}
+                            />
+                          ) : null}
+                          <ColourMark mark={photo.mark} />
                           <Button type="button" size="sm" disabled={photo.approved || approval.isPending} onClick={() => approval.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>{photo.approved ? "Approved" : "Approve"}</Button>
                           {photo.approved ? <Button type="button" size="sm" variant="outline" disabled={deletion.isPending} onClick={() => deletion.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>Delete</Button> : null}
                         </div>
@@ -336,12 +355,11 @@ function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] 
                               key={colour}
                               type="button"
                               aria-pressed={photo.mark === colour}
+                              aria-label={markPhrase(colour)}
                               disabled={mark.isPending}
                               onClick={() => mark.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page, mark: colour })}
-                              className={cn("rounded-md border px-3 py-1 text-sm", photo.mark === colour ? colour === "green" ? "border-green-800 bg-green-700 text-white" : colour === "yellow" ? "border-amber-500 bg-amber-300 text-black" : "border-red-800 bg-red-700 text-white" : "bg-card")}
-                            >
-                              {colour === "green" ? "Green" : colour === "yellow" ? "Yellow" : "Red"}
-                            </button>
+                              className={cn("size-8 rounded-full border", colour === "green" ? "bg-green-700" : colour === "yellow" ? "bg-amber-300" : "bg-red-700", photo.mark === colour && "ring-2 ring-foreground ring-offset-2")}
+                            />
                           ))}
                         </div>
                         <p className="mt-2 text-xs text-muted-foreground">{photo.mark === "green" ? "No wrong mark, or every wrong mark is corrected." : photo.mark === "yellow" ? "Partly done." : "Not done."}</p>
