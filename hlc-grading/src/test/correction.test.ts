@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decode as decodeJpeg, encode as encodeJpeg } from "jpeg-js";
-import { CORRECTION_APPROVED, CORRECTION_NOT_SUBMITTED, CORRECTION_REJECTED, CORRECTION_SAVED, CORRECTION_SEEN, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, inspectRgba, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark } from "@/lib/correction";
+import { CORRECTION_APPROVED, CORRECTION_EXCUSED, CORRECTION_NOT_SUBMITTED, CORRECTION_REJECTED, CORRECTION_SAVED, CORRECTION_SEEN, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, inspectRgba, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark } from "@/lib/correction";
 import { classAverageBeside } from "@/lib/scoring";
 
 function canvas(width: number, height: number, paint: (x: number, y: number, data: Uint8Array, offset: number) => void) {
@@ -104,6 +104,8 @@ describe("correction photo check", () => {
     expect(late.detain).toBe(true);
     expect(late.reason).toBe("no-upload");
     expect(late.studentNote).toBeNull();
+    expect(correctionOutcome({ due, today: "2026-12-02", photo: null, excused: true })).toEqual({ detain: false, reason: null, studentNote: null });
+    expect(correctionOutcome({ due, today: "2026-12-02", photo: { blank: false, accepted: false, verdict: "not-corrected" }, excused: true })).toEqual({ detain: false, reason: null, studentNote: null });
 
     for (const verdict of ["blank", "unmarked", "not-corrected"] as const) {
       const outcome = correctionOutcome({ due, today: "2026-11-30", photo: { blank: verdict === "blank", accepted: false, verdict } });
@@ -147,6 +149,9 @@ describe("correction photo check", () => {
     expect(correctionStudentLine(null)).toBe(CORRECTION_NOT_SUBMITTED);
     expect(correctionStudentLine("redo")).toBe(CORRECTION_SUBMITTED);
     expect(correctionStudentLine("approved")).toBe(CORRECTION_SEEN);
+    expect(correctionStudentLine("excused")).toBe(CORRECTION_EXCUSED);
+    expect(CORRECTION_EXCUSED).toBe("No correction needed.");
+    expect(CORRECTION_EXCUSED).not.toMatch(/submitted|green|yellow|red|detention|ink|pen|colour|color/i);
     expect(CORRECTION_SUBMITTED).toBe("Submitted");
     expect(CORRECTION_SEEN).toBe("Submitted and seen");
     expect(`${CORRECTION_NOT_SUBMITTED} ${CORRECTION_SUBMITTED} ${CORRECTION_SEEN}`).not.toMatch(/detention|yellow|ink|pen|colour|color/i);

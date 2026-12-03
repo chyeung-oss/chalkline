@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { useAppState, useView } from "@/lib/app-state";
-import { approveCorrection, deleteCorrectionPhoto, previewCorrectionRow, setCorrectionReview, uploadCorrection } from "@/lib/grading.functions";
+import { approveCorrection, deleteCorrectionPhoto, previewCorrectionRow, setCorrectionExcuses, setCorrectionReview, uploadCorrection } from "@/lib/grading.functions";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
@@ -12,6 +12,8 @@ import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } fro
 import { classAverageBeside, homeworkLetter } from "@/lib/scoring";
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -36,6 +38,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
   return (
     <div className="page-open space-y-6">
       <PageHeader title="Dashboard" subtitle={`${v.cls.name} ${v.cls.term}. Absence and the continuous mark. Choose a student above to open that student's own dashboard.`} />
+      <CorrectionExcuses v={v} />
       <Section title="HES detention (留堂)" note="A deadline with no photo, a blank photo, the unmarked original, or a photo that does not correct the marked mistakes.">
         {v.hes.length === 0 ? <Empty>No student is on the HES list.</Empty> : (
           <div className="overflow-x-auto">
@@ -205,6 +208,60 @@ async function fileToJpeg(file: File): Promise<string> {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
+}
+
+function CorrectionExcuses({ v }: { v: TeacherView }) {
+  const qc = useQueryClient();
+  const save = useServerFn(setCorrectionExcuses);
+  const [paperId, setPaperId] = useState(v.correctionPapers[0]?.id ?? "");
+  const [picked, setPicked] = useState<string[]>([]);
+  const paper = v.correctionPapers.find((item) => item.id === paperId) ?? v.correctionPapers[0];
+  const roster = [...v.students].sort((a, b) => a.class_number - b.class_number);
+  const excused = new Set(v.excuses.filter((row) => row.assessmentId === paper?.id).map((row) => row.studentId));
+  const change = useMutation({
+    mutationFn: (input: { studentIds: string[]; excused: boolean }) => save({ data: { assessmentId: paper!.id, studentIds: input.studentIds, excused: input.excused } }),
+    onSuccess: () => {
+      setPicked([]);
+      void qc.invalidateQueries({ queryKey: ["view"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save that excuse"),
+  });
+  const toggle = (id: string, on: boolean) => setPicked((current) => on ? [...new Set([...current, id])] : current.filter((item) => item !== id));
+  return (
+    <Section title="No correction needed" note="Tick students on one paper, or excuse the whole paper. They are not asked to upload, and they stay off the detention list for that paper.">
+      {v.correctionPapers.length === 0 ? <Empty>No correction deadline yet.</Empty> : (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-1">
+              <label htmlFor="excuse-paper" className="text-sm">Paper</label>
+              <Select value={paper?.id ?? ""} onValueChange={(id) => { setPaperId(id); setPicked([]); }}>
+                <SelectTrigger id="excuse-paper" className="h-11 w-72" aria-label="Paper"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {v.correctionPapers.map((item) => <SelectItem key={item.id} value={item.id}>{item.title}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button type="button" disabled={!paper || picked.length === 0 || change.isPending} onClick={() => change.mutate({ studentIds: picked, excused: true })}>Excuse selected</Button>
+            <Button type="button" variant="outline" disabled={!paper || roster.length === 0 || change.isPending} onClick={() => change.mutate({ studentIds: roster.map((student) => student.id), excused: true })}>Excuse the whole paper</Button>
+            <Button type="button" variant="outline" disabled={!paper || picked.length === 0 || change.isPending} onClick={() => change.mutate({ studentIds: picked, excused: false })}>Clear selected</Button>
+            <Button type="button" variant="outline" disabled={!paper || roster.length === 0 || change.isPending} onClick={() => change.mutate({ studentIds: roster.map((student) => student.id), excused: false })}>Clear the whole paper</Button>
+          </div>
+          <ul className="max-h-80 space-y-1 overflow-y-auto">
+            {roster.map((student) => (
+              <li key={student.id}>
+                <label className="flex min-h-11 items-center gap-3 rounded-md px-2">
+                  <Checkbox aria-label={`Excuse ${student.name}`} checked={picked.includes(student.id)} onCheckedChange={(on) => toggle(student.id, on === true)} />
+                  <span className="w-10 text-muted-foreground">{student.class_number}</span>
+                  <span className="font-medium">{student.name}</span>
+                  {excused.has(student.id) ? <span className="text-sm text-muted-foreground">No correction needed.</span> : null}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Section>
+  );
 }
 
 function Corrections({ papers }: { papers: StudentView["corrections"] }) {

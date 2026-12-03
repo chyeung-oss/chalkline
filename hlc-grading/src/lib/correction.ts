@@ -16,6 +16,7 @@ export const CORRECTION_APPROVED = "Approved.";
 export const CORRECTION_NOT_SUBMITTED = "Not submitted.";
 export const CORRECTION_SUBMITTED = "Submitted";
 export const CORRECTION_SEEN = "Submitted and seen";
+export const CORRECTION_EXCUSED = "No correction needed.";
 
 export type ReviewMark = "red" | "yellow" | "green";
 
@@ -44,7 +45,8 @@ export function correctionPaperStatus(pages: readonly { mark: ReviewMark | null;
   return pages.every((page) => page.approved) ? "approved" : "redo";
 }
 
-export function correctionStudentLine(status: "approved" | "redo" | null): string {
+export function correctionStudentLine(status: "approved" | "redo" | "excused" | null): string {
+  if (status === "excused") return CORRECTION_EXCUSED;
   if (status === "approved") return CORRECTION_SEEN;
   if (status === "redo") return CORRECTION_SUBMITTED;
   return CORRECTION_NOT_SUBMITTED;
@@ -61,11 +63,12 @@ export function hongKongToday(now = new Date()): string {
  * A blank image or the unmarked original is not done.
  * The student note never explains the check and never mentions detention.
  */
-export function correctionOutcome(input: { due: string | null; today: string; photo: PhotoCheck | null }): {
+export function correctionOutcome(input: { due: string | null; today: string; photo: PhotoCheck | null; excused?: boolean }): {
   detain: boolean;
   reason: HesReason | null;
   studentNote: string | null;
 } {
+  if (input.excused) return { detain: false, reason: null, studentNote: null };
   if (!input.due) return { detain: false, reason: null, studentNote: null };
   if (!input.photo) {
     const late = input.today > input.due;

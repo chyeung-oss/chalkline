@@ -24,6 +24,15 @@ export type Database = {
           { foreignKeyName: "scores_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
         ];
       };
+      correction_excuses: {
+        Row: { assessment_id: string; created_at: string; student_id: string };
+        Insert: { assessment_id: string; created_at?: string; student_id: string };
+        Update: { assessment_id?: string; created_at?: string; student_id?: string };
+        Relationships: [
+          { foreignKeyName: "correction_excuses_assessment_id_fkey"; columns: ["assessment_id"]; isOneToOne: false; referencedRelation: "assessments"; referencedColumns: ["id"] },
+          { foreignKeyName: "correction_excuses_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+        ];
+      };
       corrections: {
         Row: { approved: boolean; assessment_id: string; blank: boolean; has_green: boolean; mark: string | null; page: number; storage_path: string; student_id: string; uploaded_at: string; verdict: string | null };
         Insert: { approved?: boolean; assessment_id: string; blank: boolean; has_green: boolean; mark?: string | null; page?: number; storage_path: string; student_id: string; uploaded_at?: string; verdict?: string | null };
