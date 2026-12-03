@@ -205,7 +205,7 @@ function embeddedClass(value: ClassRow | ClassRow[] | null): ClassRow | null {
 type Db = Parameters<typeof loadClass>[0];
 type Loaded = NonNullable<Awaited<ReturnType<typeof loadClass>>>;
 
-type StoredPage = { check: PhotoCheck | null; mark: ReviewMark | null; approved: boolean };
+type StoredPage = { check: PhotoCheck | null; mark: ReviewMark | null; approved: boolean; mime: string | null; image: string | null };
 
 async function readStoredPhoto(db: Db, path: string): Promise<{ check: PhotoCheck; mime: string; image: string } | null> {
   const file = await db.storage.from("corrections").download(path);
@@ -231,6 +231,8 @@ async function photosFor(db: Db, assessmentIds: string[], studentId?: string) {
         check: file?.check ?? null,
         mark: row.mark === "red" || row.mark === "yellow" || row.mark === "green" ? row.mark : null,
         approved: row.approved,
+        mime: file?.mime ?? null,
+        image: file?.image ?? null,
       };
       return [key(row.assessment_id, row.student_id), stored] as const;
     }));
@@ -252,6 +254,7 @@ function studentCorrectionList(loaded: Loaded, studentId: string, photos: Map<st
       pages: pages.length,
       accepted: status === "approved",
       note: correctionStudentLine(status),
+      previews: pages.flatMap((page) => page.image && page.mime ? [{ mime: page.mime, image: page.image }] : []),
     };
   });
 }

@@ -31,11 +31,18 @@ function stroke(data: Uint8Array, offset: number, r: number, g: number, b: numbe
   data[offset + 2] = b;
 }
 
-function ring(data: Uint8Array, width: number, cx: number, cy: number, radius: number, r: number, g: number, b: number) {
-  for (let y = cy - radius - 2; y <= cy + radius + 2; y++) {
-    for (let x = cx - radius - 2; x <= cx + radius + 2; x++) {
-      const distance = Math.hypot(x - cx, y - cy);
-      if (distance > radius - 1.6 && distance < radius + 1.6) stroke(data, (y * width + x) * 4, r, g, b);
+function line(data: Uint8Array, width: number, height: number, x0: number, y0: number, x1: number, y1: number, r: number, g: number, b: number) {
+  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (let i = 0; i <= steps; i++) {
+    const x = Math.round(x0 + ((x1 - x0) * i) / steps);
+    const y = Math.round(y0 + ((y1 - y0) * i) / steps);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx;
+        const yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
+        stroke(data, (yy * width + xx) * 4, r, g, b);
+      }
     }
   }
 }
@@ -44,43 +51,50 @@ describe("correction photo check", () => {
   const due = "2026-12-01";
   const hidden = /green|pen|ink|colour|color|detention|HES|留堂/i;
 
-  it("rejects a blank page, the unmarked original, and writing that misses the marked mistakes", () => {
+  it("accepts a page of ticks and marks only a cross, a semi-tick, or brackets", () => {
     expect(inspectRgba(canvas(80, 80, () => {}), 80, 80).verdict).toBe("blank");
 
-    const original = canvas(160, 120, (x, y, data, offset) => {
-      if (y > 20 && y < 28 && x > 10 && x < 110) stroke(data, offset, 20, 20, 20);
-    });
+    const original = canvas(160, 120, () => {});
+    line(original, 160, 120, 10, 24, 110, 24, 20, 20, 20);
     expect(inspectRgba(original, 160, 120).verdict).toBe("unmarked");
 
-    const aside = canvas(160, 120, (x, y, data, offset) => {
-      if (y > 20 && y < 28 && x > 10 && x < 40) stroke(data, offset, 180, 30, 30);
-      if (y > 90 && y < 102 && x > 110 && x < 150) stroke(data, offset, 30, 150, 40);
-    });
-    expect(inspectRgba(aside, 160, 120).verdict).toBe("not-corrected");
+    const ticks = canvas(180, 160, () => {});
+    line(ticks, 180, 160, 30, 120, 100, 40, 180, 30, 30);
+    const ticked = inspectRgba(ticks, 180, 160);
+    expect(ticked).toEqual({ blank: false, accepted: true, verdict: "done" });
+    expect(reviewMark(ticked)).toBe("green");
 
-    const done = canvas(160, 120, (x, y, data, offset) => {
-      if (y > 40 && y < 48 && x > 12 && x < 90) stroke(data, offset, 20, 20, 20);
-      if (y > 52 && y < 64 && x > 20 && x < 70) stroke(data, offset, 180, 30, 30);
-      if (y > 66 && y < 78 && x > 24 && x < 80) stroke(data, offset, 30, 150, 40);
-    });
-    expect(inspectRgba(done, 160, 120)).toEqual({ blank: false, accepted: true, verdict: "done" });
+    const crossed = canvas(180, 160, () => {});
+    line(crossed, 180, 160, 40, 40, 95, 95, 180, 30, 30);
+    line(crossed, 180, 160, 40, 95, 95, 40, 180, 30, 30);
+    expect(inspectRgba(crossed, 180, 160).verdict).toBe("not-corrected");
+    expect(reviewMark(inspectRgba(crossed, 180, 160))).toBe("red");
 
-    const partial = canvas(180, 140, (x, y, data, offset) => {
-      if (y > 20 && y < 32 && x > 15 && x < 70) stroke(data, offset, 180, 30, 30);
-      if (y > 34 && y < 46 && x > 18 && x < 68) stroke(data, offset, 30, 150, 40);
-      if (y > 90 && y < 102 && x > 110 && x < 165) stroke(data, offset, 180, 30, 30);
-    });
-    expect(inspectRgba(partial, 180, 140).verdict).toBe("partial");
+    const corrected = canvas(180, 160, () => {});
+    line(corrected, 180, 160, 40, 40, 95, 95, 180, 30, 30);
+    line(corrected, 180, 160, 40, 95, 95, 40, 180, 30, 30);
+    line(corrected, 180, 160, 110, 70, 160, 85, 30, 150, 40);
+    expect(inspectRgba(corrected, 180, 160).verdict).toBe("done");
 
-    const complete = canvas(200, 160, (x, y, data, offset) => {
-      if (y > 20 && y < 24 && x > 16 && x < 48) stroke(data, offset, 180, 30, 30);
-      if (x > 28 && x < 32 && y > 14 && y < 40) stroke(data, offset, 180, 30, 30);
-      ring(data, 200, 120, 80, 12, 180, 30, 30);
-      if (y > 96 && y < 114 && x > 96 && x < 150 && (x + y) % 2 === 0) stroke(data, offset, 30, 150, 40);
-    });
-    expect(inspectRgba(complete, 200, 160).verdict).toBe("done");
-    expect(reviewMark(inspectRgba(complete, 200, 160))).toBe("green");
-    expect(reviewMark(inspectRgba(partial, 180, 140))).toBe("yellow");
+    const partial = canvas(240, 170, () => {});
+    line(partial, 240, 170, 20, 20, 60, 60, 180, 30, 30);
+    line(partial, 240, 170, 20, 60, 60, 20, 180, 30, 30);
+    line(partial, 240, 170, 170, 30, 215, 75, 180, 30, 30);
+    line(partial, 240, 170, 170, 75, 215, 30, 180, 30, 30);
+    line(partial, 240, 170, 70, 40, 120, 55, 30, 150, 40);
+    expect(inspectRgba(partial, 240, 170).verdict).toBe("partial");
+    expect(reviewMark(inspectRgba(partial, 240, 170))).toBe("yellow");
+
+    const semi = canvas(220, 180, () => {});
+    line(semi, 220, 180, 40, 30, 48, 42, 180, 30, 30);
+    line(semi, 220, 180, 48, 42, 58, 30, 180, 30, 30);
+    expect(inspectRgba(semi, 220, 180).verdict).toBe("not-corrected");
+
+    const bracket = canvas(180, 170, () => {});
+    line(bracket, 180, 170, 28, 20, 28, 120, 180, 30, 30);
+    line(bracket, 180, 170, 28, 20, 46, 20, 180, 30, 30);
+    line(bracket, 180, 170, 28, 120, 46, 120, 180, 30, 30);
+    expect(inspectRgba(bracket, 180, 170).verdict).toBe("not-corrected");
   });
 
   it("tells the student only that the correction was not accepted", () => {

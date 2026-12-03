@@ -225,13 +225,18 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
                 <p className="mt-1 text-sm text-muted-foreground">Deadline {formatDate(paper.due)}</p>
                 {paper.pages > 0 ? <p className="mt-1 text-sm text-muted-foreground">{paper.pages === 1 ? "1 page saved." : `${paper.pages} pages saved.`}</p> : null}
                 {paper.note ? <p className="mt-1 text-sm">{paper.note}</p> : null}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {paper.previews.map((preview, index) => (
+                    <img key={`${paper.assessmentId}:${index}`} src={`data:${preview.mime};base64,${preview.image}`} alt={`${paper.title}, page ${index + 1}`} className="max-h-48 rounded-md border object-contain" />
+                  ))}
+                </div>
               </div>
               <label className="text-sm">
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/*"
                   multiple
-                  className="block text-sm"
+                  className="block w-full max-w-xs cursor-pointer rounded-md border-2 border-foreground bg-transparent px-3 py-2 text-sm file:mr-3 file:border-0 file:bg-transparent file:text-sm"
                   disabled={upload.isPending}
                   aria-label={`Add pages for ${paper.title}`}
                   onChange={(event) => {
@@ -266,6 +271,7 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
 const REVIEW_MARKS = ["red", "yellow", "green"] as const;
 
 function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] }) {
+  const [openStudent, setOpenStudent] = useState<string | null>(null);
   const qc = useQueryClient();
   const setMark = useServerFn(setCorrectionReview);
   const approve = useServerFn(approveCorrection);
@@ -286,46 +292,68 @@ function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] 
     onSuccess: refresh,
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not delete the photo"),
   });
-  const groups = new Map<string, TeacherView["correctionPhotos"]>();
-  for (const photo of photos) groups.set(photo.assessmentId, [...(groups.get(photo.assessmentId) ?? []), photo]);
+  const papers = new Map<string, Map<string, TeacherView["correctionPhotos"]>>();
+  for (const photo of photos) {
+    const students = papers.get(photo.assessmentId) ?? new Map<string, TeacherView["correctionPhotos"]>();
+    students.set(photo.studentId, [...(students.get(photo.studentId) ?? []), photo]);
+    papers.set(photo.assessmentId, students);
+  }
   return (
-    <Section title="Correction photos" note="Each paper is grouped here, with the page on screen. A complete correction is already green. Approve it, then you may delete the photo. Students do not see these marks.">
-      {photos.length === 0 ? <Empty>No correction photos yet.</Empty> : [...groups.values()].map((pages) => (
-        <div key={pages[0]!.assessmentId} className="mt-6 first:mt-0">
-          <h3 className="font-semibold">{pages[0]!.title}</h3>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {pages.map((photo) => (
-              <article key={`${photo.studentId}:${photo.page}`} className="rounded-md border p-3">
-                {photo.image && photo.mime ? (
-                  <img src={`data:${photo.mime};base64,${photo.image}`} alt={`${photo.name}, page ${photo.page}`} className="max-h-72 w-full rounded bg-muted object-contain" />
-                ) : <p className="text-sm text-muted-foreground">Preview unavailable.</p>}
-                <p className="mt-2 text-sm font-medium">{photo.classNumber}. {photo.name} · Page {photo.page}</p>
-                <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Review ${photo.name}, page ${photo.page}`}>
-                  {REVIEW_MARKS.map((colour) => (
-                    <button
-                      key={colour}
-                      type="button"
-                      aria-pressed={photo.mark === colour}
-                      disabled={mark.isPending}
-                      onClick={() => mark.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page, mark: colour })}
-                      className={cn("rounded-md border px-3 py-1 text-sm", photo.mark === colour ? colour === "green" ? "border-green-800 bg-green-700 text-white" : colour === "yellow" ? "border-amber-500 bg-amber-300 text-black" : "border-red-800 bg-red-700 text-white" : "bg-card")}
-                    >
-                      {colour === "green" ? "Green" : colour === "yellow" ? "Yellow" : "Red"}
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {photo.mark === "green" ? "Every wrong answer looks corrected." : photo.mark === "yellow" ? "Partly done." : "Not done."}
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button type="button" size="sm" disabled={photo.approved || approval.isPending} onClick={() => approval.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>{photo.approved ? "Approved" : "Approve"}</Button>
-                  {photo.approved ? <Button type="button" size="sm" variant="outline" disabled={deletion.isPending} onClick={() => deletion.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>Delete</Button> : null}
-                </div>
-              </article>
-            ))}
+    <Section title="Correction photos" note="Grouped by paper, then by student. A small preview stays on the row. Open a student to see the page. Approve it, then you may delete the photo. Students do not see these marks.">
+      {photos.length === 0 ? <Empty>No correction photos yet.</Empty> : [...papers.entries()].map(([, students]) => {
+        const first = [...students.values()][0]?.[0];
+        if (!first) return null;
+        return (
+          <div key={first.assessmentId} className="mt-6 first:mt-0">
+            <h3 className="font-semibold">{first.title}</h3>
+            <div className="mt-3 space-y-3">
+              {[...students.values()].map((pages) => {
+                const student = pages[0]!;
+                const key = `${student.assessmentId}:${student.studentId}`;
+                const open = openStudent === key;
+                return (
+                  <div key={key} className="rounded-md border">
+                    <div className="flex flex-wrap items-center gap-3 p-3">
+                      <button type="button" aria-expanded={open} className="text-sm font-medium" onClick={() => setOpenStudent(open ? null : key)}>
+                        {student.classNumber}. {student.name}
+                      </button>
+                      {pages.map((photo) => (
+                        <div key={photo.page} className="flex items-center gap-2">
+                          {photo.image && photo.mime ? <img src={`data:${photo.mime};base64,${photo.image}`} alt="" className="h-16 w-12 rounded border object-cover" /> : null}
+                          <span className="text-xs text-muted-foreground">{photo.mark === "green" ? "Green" : photo.mark === "yellow" ? "Yellow" : "Red"}</span>
+                          <Button type="button" size="sm" disabled={photo.approved || approval.isPending} onClick={() => approval.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>{photo.approved ? "Approved" : "Approve"}</Button>
+                          {photo.approved ? <Button type="button" size="sm" variant="outline" disabled={deletion.isPending} onClick={() => deletion.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>Delete</Button> : null}
+                        </div>
+                      ))}
+                    </div>
+                    {open ? pages.map((photo) => (
+                      <div key={`open-${photo.page}`} className="border-t p-3">
+                        {photo.image && photo.mime ? <img src={`data:${photo.mime};base64,${photo.image}`} alt={`${photo.name}, page ${photo.page}`} className="max-h-72 rounded bg-muted object-contain" /> : <p className="text-sm text-muted-foreground">Preview unavailable.</p>}
+                        <p className="mt-2 text-sm">Page {photo.page}</p>
+                        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Review ${photo.name}, page ${photo.page}`}>
+                          {REVIEW_MARKS.map((colour) => (
+                            <button
+                              key={colour}
+                              type="button"
+                              aria-pressed={photo.mark === colour}
+                              disabled={mark.isPending}
+                              onClick={() => mark.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page, mark: colour })}
+                              className={cn("rounded-md border px-3 py-1 text-sm", photo.mark === colour ? colour === "green" ? "border-green-800 bg-green-700 text-white" : colour === "yellow" ? "border-amber-500 bg-amber-300 text-black" : "border-red-800 bg-red-700 text-white" : "bg-card")}
+                            >
+                              {colour === "green" ? "Green" : colour === "yellow" ? "Yellow" : "Red"}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">{photo.mark === "green" ? "No wrong mark, or every wrong mark is corrected." : photo.mark === "yellow" ? "Partly done." : "Not done."}</p>
+                      </div>
+                    )) : null}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </Section>
   );
 }

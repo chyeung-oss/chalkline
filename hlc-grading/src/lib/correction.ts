@@ -16,7 +16,7 @@ export const CORRECTION_APPROVED = "Approved.";
 
 export type ReviewMark = "red" | "yellow" | "green";
 
-/** The photo check sets the colour. Green means every wrong answer is covered. Yellow means only some are. */
+/** The photo check sets the colour. Green means nothing is left to correct. Yellow means only some wrong marks are. */
 export function reviewMark(photo: PhotoCheck): ReviewMark {
   if (photo.verdict === "done") return "green";
   if (photo.verdict === "partial") return "yellow";
@@ -40,8 +40,9 @@ export function hongKongToday(now = new Date()): string {
 }
 
 /**
- * A page is done only when the corrections sit on the marked mistakes of the original paper.
- * A blank image, the unmarked original, or writing that misses those mistakes is not done.
+ * A page is done when it has no wrong mark, or every wrong mark has a correction beside it.
+ * A wrong mark is a red cross, a red semi-tick, or red brackets. A page of red ticks needs nothing added.
+ * A blank image or the unmarked original is not done.
  * The student note never explains the check and never mentions detention.
  */
 export function correctionOutcome(input: { due: string | null; today: string; photo: PhotoCheck | null }): {
@@ -103,12 +104,32 @@ function check(verdict: PhotoVerdict): PhotoCheck {
   return { blank: verdict === "blank", accepted: verdict === "done" || verdict === "partial", verdict };
 }
 
-/**
- * A circled or crossed answer is a wrong answer. A tick on a correct line is not.
- * Green when every wrong answer has a correction beside it, yellow when only some do.
- */
-function correctionCoverage(pixels: Uint8Array | Uint8ClampedArray, width: number, height: number): "done" | "partial" | "not-corrected" {
-  const cell = 4;
+type RedMark = { x: number; y: number; span: number; kind: "tick" | "cross" | "semi" | "bracket" | "ring" | "other"; beside: boolean };
+
+function farthestCell(fromX: number, fromY: number, cells: number[], cols: number) {
+  let best = cells[0] ?? 0;
+  let bestDistance = -1;
+  for (const cellIndex of cells) {
+    const distance = (cellIndex % cols - fromX) ** 2 + (Math.floor(cellIndex / cols) - fromY) ** 2;
+    if (distance > bestDistance) {
+      bestDistance = distance;
+      best = cellIndex;
+    }
+  }
+  return best;
+}
+
+function pointSegmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const length = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/** A cross, a short semi-tick, or a bracket needs a correction. A long tick does not. */
+function correctionCoverage(pixels: Uint8Array | Uint8ClampedArray, width: number, height: number): "none" | "done" | "partial" | "not-corrected" {
+  const cell = 2;
   const cols = Math.ceil(width / cell);
   const rows = Math.ceil(height / cell);
   const marked = new Uint8Array(cols * rows);
@@ -126,8 +147,7 @@ function correctionCoverage(pixels: Uint8Array | Uint8ClampedArray, width: numbe
   const reach = Math.ceil(Math.max(40, Math.min(width, height) * 0.14) / cell);
   const page = Math.min(width, height);
   const seen = new Uint8Array(marked.length);
-  const rings: boolean[] = [];
-  const strokes: boolean[] = [];
+  const marks: RedMark[] = [];
   for (let start = 0; start < marked.length; start++) {
     if (!marked[start] || seen[start]) continue;
     const queue = [start];
@@ -152,6 +172,23 @@ function correctionCoverage(pixels: Uint8Array | Uint8ClampedArray, width: numbe
         }
       }
     }
+    if (cells.length < 8) continue;
+    const first = farthestCell(cells[0]! % cols, Math.floor(cells[0]! / cols), cells, cols);
+    const endA = farthestCell(first % cols, Math.floor(first / cols), cells, cols);
+    const endB = farthestCell(endA % cols, Math.floor(endA / cols), cells, cols);
+    const ax = endA % cols;
+    const ay = Math.floor(endA / cols);
+    const bx = endB % cols;
+    const by = Math.floor(endB / cols);
+    let vertex = cells[0] ?? 0;
+    let vertexDistance = -1;
+    for (const cellIndex of cells) {
+      const distance = pointSegmentDistance(cellIndex % cols, Math.floor(cellIndex / cols), ax, ay, bx, by);
+      if (distance > vertexDistance) {
+        vertexDistance = distance;
+        vertex = cellIndex;
+      }
+    }
     let minX = cols;
     let maxX = 0;
     let minY = rows;
@@ -168,8 +205,6 @@ function correctionCoverage(pixels: Uint8Array | Uint8ClampedArray, width: numbe
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
     }
-    const boxW = maxX - minX + 1;
-    const boxH = maxY - minY + 1;
     const centerX = sumX / cells.length;
     const centerY = sumY / cells.length;
     const bins = [0, 0, 0, 0, 0, 0, 0, 0];
@@ -177,6 +212,15 @@ function correctionCoverage(pixels: Uint8Array | Uint8ClampedArray, width: numbe
       const angle = Math.atan2(Math.floor(cellIndex / cols) - centerY, (cellIndex % cols) - centerX);
       bins[Math.min(7, Math.floor(((angle + Math.PI) / (2 * Math.PI)) * 8))] = 1;
     }
+    const span = Math.hypot(ax - bx, ay - by) * cell;
+    const boxW = (maxX - minX + 1) * cell;
+    const boxH = (maxY - minY + 1) * cell;
+    const midX = (ax + bx) / 2;
+    const midY = (ay + by) / 2;
+    let chordGap = span;
+    for (const cellIndex of cells) chordGap = Math.min(chordGap, Math.hypot(cellIndex % cols - midX, Math.floor(cellIndex / cols) - midY) * cell);
+    const hook = vertexDistance * cell;
+    const directions = bins.reduce((total, bin) => total + bin, 0);
     let beside = false;
     for (const cellIndex of cells) {
       const x = cellIndex % cols;
@@ -190,17 +234,43 @@ function correctionCoverage(pixels: Uint8Array | Uint8ClampedArray, width: numbe
         }
       }
     }
-    const span = Math.max(boxW, boxH) * cell;
-    const aspect = Math.max(boxW, boxH) / Math.min(boxW, boxH);
-    const directions = bins.reduce((total, bin) => total + bin, 0);
-    const ring = cells.length >= 8 && directions >= 6 && aspect < 1.45 && cells.length / (boxW * boxH) >= 0.18 && span >= 16 && span <= page * 0.2;
-    if (ring) rings.push(beside);
-    else if (cells.length >= 6 && span >= 12) strokes.push(beside);
+    const narrow = Math.min(boxW, boxH);
+    const longSide = Math.max(boxW, boxH);
+    let emptyRun = 0;
+    let run = 0;
+    for (let turn = 0; turn < 16; turn++) {
+      if (bins[turn % 8]) run = 0;
+      else emptyRun = Math.max(emptyRun, ++run);
+    }
+    const ring = directions >= 7 && emptyRun <= 1 && chordGap > span * 0.18 && longSide < page * 0.35;
+    const cross = !ring && chordGap < Math.max(6, span * 0.14) && hook > span * 0.28 && span >= page * 0.04;
+    const bracket = !ring && !cross && longSide > narrow * 2.4 && narrow < page * 0.16 && longSide >= page * 0.08 && hook > narrow * 0.4;
+    const straight = chordGap < Math.max(8, span * 0.18) && hook < span * 0.24;
+    const tick = !ring && !cross && !bracket && straight && span >= page * 0.065;
+    const corner = !ring && !cross && !bracket && !tick && span >= page * 0.03 && span < page * 0.12 && hook > span * 0.25 && chordGap > span * 0.1;
+    const slash = !ring && !cross && !bracket && !tick && !corner && straight && span >= page * 0.03 && span < page * 0.065;
+    const kind = ring ? "ring" : cross ? "cross" : bracket ? "bracket" : tick ? "tick" : corner || slash ? "semi" : "other";
+    marks.push({ x: centerX * cell, y: centerY * cell, span, kind: span < page * 0.03 ? "other" : kind, beside });
   }
-  const focus = rings.length ? rings : strokes;
-  const covered = focus.filter(Boolean).length;
-  if (!focus.length || covered === 0) return "not-corrected";
-  return covered === focus.length ? "done" : "partial";
+  const small = marks.filter((mark) => mark.kind !== "tick" && mark.span < page * 0.11);
+  const clustered = new Set<RedMark>();
+  for (const mark of small) {
+    const near = small.filter((other) => Math.hypot(other.x - mark.x, other.y - mark.y) < page * 0.16);
+    if (near.length >= 3) for (const other of near) clustered.add(other);
+  }
+  const rings = marks.filter((mark) => mark.kind === "ring");
+  const wrong = marks.filter((mark) => {
+    if (mark.kind !== "cross" && mark.kind !== "bracket" && mark.kind !== "semi") return false;
+    if (clustered.has(mark)) return false;
+    if (rings.some((ring) => ring !== mark && Math.hypot(ring.x - mark.x, ring.y - mark.y) < ring.span * 0.7)) return false;
+    if (mark.kind === "semi" && marks.some((tick) => tick.kind === "tick" && Math.hypot(tick.x - mark.x, tick.y - mark.y) < page * 0.12)) return false;
+    return true;
+  });
+  if (!marks.length) return "none";
+  if (!wrong.length) return "done";
+  const covered = wrong.filter((mark) => mark.beside).length;
+  if (covered === 0) return "not-corrected";
+  return covered === wrong.length ? "done" : "partial";
 }
 
 /** Corrections have to sit on the marked mistakes, not on a blank page or away from those marks. */
@@ -255,9 +325,9 @@ export function inspectRgba(pixels: Uint8Array | Uint8ClampedArray, width: numbe
   const writing = ink >= 80 && inkSpan >= 16 && ratio <= 0.35;
   const mistakes = marks >= 40 && markSpan >= 10;
   if (!writing && ink < 30 && marks < 20 && dark < count * 0.004 && (variance < 30 || (mean > 235 && variance < 80))) return check("blank");
-  if (!writing) return check("unmarked");
-  if (!mistakes) return check("not-corrected");
-  return check(correctionCoverage(pixels, width, height));
+  const coverage = correctionCoverage(pixels, width, height);
+  if (coverage !== "none") return check(coverage);
+  return check(mistakes ? "not-corrected" : "unmarked");
 }
 
 export function decodeCorrectionImage(bytes: Uint8Array): { width: number; height: number; data: Uint8Array } | null {
