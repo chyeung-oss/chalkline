@@ -114,8 +114,8 @@ function PersonalDashboard({ v }: { v: StudentView }) {
     return p.score == null ? "—" : String(p.score);
   };
   return (
-    <div className="space-y-6">
-      <PageHeader title={`Hello, ${v.me.name}`} subtitle={`${v.me.class_label}, no. ${v.me.class_number}, ${label(v.cls)}`} actions={<StudentClassPicker v={v} />} />
+    <div className="page-open space-y-6">
+      <PageHeader title={`Welcome back ${v.me.name}`} subtitle={`${v.me.class_label}, no. ${v.me.class_number}, ${label(v.cls)}`} actions={<StudentClassPicker v={v} />} />
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
         <div className="border-l-4 border-primary bg-card px-5 py-6">
           <p className="text-sm text-muted-foreground">The mark that will appear on the report card</p>

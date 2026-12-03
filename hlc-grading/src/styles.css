@@ -147,3 +147,24 @@
   th { text-align: left; }
   td, th { font-variant-numeric: tabular-nums; }
 }
+
+@keyframes page-open {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.page-open {
+  animation: page-open 0.45s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-open {
+    animation: none;
+  }
+}
