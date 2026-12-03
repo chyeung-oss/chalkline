@@ -9,7 +9,7 @@ import { KIND_LABEL, type Kind } from "@/lib/scoring";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/honors")({
-  head: () => ({ meta: [{ title: "Honors · HLC Grading Portal" }, { name: "description", content: "Paper statistics and the top 3 names for each quiz." }] }),
+  head: () => ({ meta: [{ title: "Honors, HLC Grading Portal" }, { name: "description", content: "Paper statistics and the top 3 names for each quiz." }] }),
   component: HonorsPage,
 });
 
@@ -75,15 +75,15 @@ function QuizCards({ quizzes }: { quizzes: { id: string; title: string; kind: Ki
       {quizzes.map((q) => (
         <article key={q.id} className="rounded-md border bg-background p-4">
           <AssessmentName name={q.title} kind={q.kind} />
-          <dl className="mt-3 grid grid-cols-5 gap-2 text-center text-xs">
+          <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
             {[["Mean", q.stats.mean == null ? "—" : `${fmt(q.stats.mean)}%`], ["SD", fmt(q.stats.sd)], ["Sat", q.stats.n], ["Fail", q.stats.fail], ["Absent", q.stats.absent]].map(([l, x]) => (
-              <div key={String(l)} className="rounded-md bg-muted px-1 py-2">
-                <dd className="font-serif text-lg font-semibold">{x}</dd>
+              <div key={String(l)}>
                 <dt className="text-muted-foreground">{l}</dt>
+                <dd className="font-medium tabular-nums">{x}</dd>
               </div>
             ))}
           </dl>
-          <h3 className="mt-4 text-xs font-medium uppercase tracking-wide text-muted-foreground">Top 3</h3>
+          <h3 className="mt-4 text-sm font-medium text-muted-foreground">Top 3</h3>
           {q.top3.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nobody at 50% or above yet.</p> : (
             <ol className="mt-2 space-y-1.5">
               {q.top3.map((p, i) => (
@@ -118,7 +118,7 @@ function TeacherHonors({ v }: { v: TeacherView }) {
   const quizzes = [...v.sq, ...v.cq];
   return (
     <div className="space-y-6">
-      <PageHeader title={`Honors · ${v.cls.name} ${v.cls.term}`} subtitle="Placements and improvement, then quiz statistics. Exam papers are at the bottom." />
+      <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. Placements and improvement, then quiz statistics. Exam papers are at the bottom.`} />
       <div className="grid gap-6 lg:grid-cols-2">
         <Board rows={v.board} />
         <Section title="Best improvement" note={v.improvement.prev ? `${v.improvement.prev} → ${v.improvement.last}` : "Needs two chapter quizzes"}>

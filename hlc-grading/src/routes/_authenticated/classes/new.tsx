@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/classes/new")({
   beforeLoad: ({ context }) => {
     if (context.role !== "teacher") throw redirect({ to: "/dashboard" });
   },
-  head: () => ({ meta: [{ title: "Add class · HLC Grading Portal" }, { name: "description", content: "Create a class for a term and paste its roster." }] }),
+  head: () => ({ meta: [{ title: "Add class, HLC Grading Portal" }, { name: "description", content: "Create a class for a term and paste its roster." }] }),
   component: NewClassPage,
 });
 

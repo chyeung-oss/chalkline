@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/entry")({
   beforeLoad: ({ context }) => {
     if (context.role !== "teacher") throw redirect({ to: "/dashboard" });
   },
-  head: () => ({ meta: [{ title: "Data Entry · HLC Grading Portal" }, { name: "description", content: "Enter homework grades and quiz or exam scores for a class." }] }),
+  head: () => ({ meta: [{ title: "Data Entry, HLC Grading Portal" }, { name: "description", content: "Enter homework grades and quiz or exam scores for a class." }] }),
   component: EntryPage,
 });
 
@@ -155,12 +155,12 @@ function EntryPage() {
       <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="space-y-4">
           <div className="rounded-lg border bg-card p-3">
-            <div className="mb-2 px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Assessments</div>
+            <div className="mb-2 px-1 text-sm font-medium text-muted-foreground">Assessments</div>
             <ul className="max-h-[28rem] space-y-0.5 overflow-y-auto">
               {assessments.map((a) => (
                 <li key={a.id}>
                   <button type="button" onClick={() => { if (dirty && !confirm("Discard unsaved changes?")) return; setAssessmentId(a.id); }}
-                    className={cn("flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted", a.id === assessmentId && "bg-accent font-medium text-accent-foreground")}>
+                    className={cn("flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-base hover:bg-muted", a.id === assessmentId && "bg-accent font-medium text-accent-foreground")}>
                     <AssessmentName name={a.title} kind={a.kind} />
                     <span className="shrink-0 text-xs text-muted-foreground">{a.kind === "HW" ? "grade" : a.total ? `/${a.total}` : "set total"}</span>
                   </button>
@@ -169,20 +169,20 @@ function EntryPage() {
             </ul>
           </div>
           <div className="rounded-lg border bg-card p-3">
-            <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Add an assessment</div>
+            <div className="mb-2 text-sm font-medium text-muted-foreground">Add an assessment</div>
             <div className="space-y-2">
-              <Label htmlFor="new-name" className="text-xs">Name</Label>
+              <Label htmlFor="new-name" className="text-sm">Name</Label>
               <Input id="new-name" value={newName} placeholder="Chapter 1 CQ" onChange={(e) => setNewName(e.target.value)} />
-              <Label htmlFor="new-date" className="text-xs">Date</Label>
+              <Label htmlFor="new-date" className="text-sm">Date</Label>
               <Input id="new-date" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} />
-              <Label htmlFor="new-kind" className="text-xs">Category</Label>
+              <Label htmlFor="new-kind" className="text-sm">Category</Label>
               <Select value={newKind} onValueChange={(v) => setNewKind(v as Kind)}>
-                <SelectTrigger id="new-kind" className="h-9 w-full" aria-label="Category"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="new-kind" className="w-full" aria-label="Category"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {kinds.map((k) => <SelectItem key={k} value={k}>{KIND_LABEL[k]}</SelectItem>)}
                 </SelectContent>
               </Select>
-              <Button size="sm" variant="outline" className="h-9 w-full" onClick={() => add.mutate()} disabled={add.isPending || !newName.trim() || !newDate}><Plus className="size-4" />Add</Button>
+              <Button size="sm" variant="outline" className="w-full" onClick={() => add.mutate()} disabled={add.isPending || !newName.trim() || !newDate}><Plus className="size-4" />Add</Button>
             </div>
           </div>
         </aside>
@@ -191,30 +191,31 @@ function EntryPage() {
             <>
               <div className="flex flex-wrap items-end gap-4 border-b p-4">
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <Label htmlFor="assessment-name" className="text-sm font-semibold text-foreground">Paper title · {KIND_LABEL[current.kind]}</Label>
+                  <Label htmlFor="assessment-name" className="text-base font-semibold text-foreground">Paper title</Label>
+                  <p className="text-sm text-muted-foreground">{KIND_LABEL[current.kind]}</p>
                   <Input id="assessment-name" value={nameDraft} onChange={(e) => { setNameDraft(e.target.value); setDirty(true); }} className={cn("h-12 w-full max-w-xl border-[3px] border-primary bg-background px-3 text-lg font-semibold text-foreground shadow-sm md:h-12 md:text-lg", nameMissing && "border-destructive")} />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="assessment-date" className="text-xs">Date</Label>
-                  <Input id="assessment-date" type="date" value={dateDraft} onChange={(e) => { setDateDraft(e.target.value); setDirty(true); }} className="h-9 w-40" />
+                  <Label htmlFor="assessment-date" className="text-sm">Date</Label>
+                  <Input id="assessment-date" type="date" value={dateDraft} onChange={(e) => { setDateDraft(e.target.value); setDirty(true); }} className="w-44" />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="correction-due" className="text-xs">Correction deadline</Label>
-                  <Input id="correction-due" type="date" value={dueDraft} onChange={(e) => { setDueDraft(e.target.value); setDirty(true); }} className="h-9 w-40" />
+                  <Label htmlFor="correction-due" className="text-sm">Correction deadline</Label>
+                  <Input id="correction-due" type="date" value={dueDraft} onChange={(e) => { setDueDraft(e.target.value); setDirty(true); }} className="w-44" />
                 </div>
                 {needsTotal && (
                   <div className="space-y-1">
-                    <Label htmlFor="total" className="text-xs">Total marks</Label>
-                    <Input id="total" inputMode="decimal" value={total} onChange={(e) => { setTotal(e.target.value); setDirty(true); }} className={cn("h-9 w-28 text-right", totalBad && "border-destructive")} />
+                    <Label htmlFor="total" className="text-sm">Total marks</Label>
+                    <Input id="total" inputMode="decimal" value={total} onChange={(e) => { setTotal(e.target.value); setDirty(true); }} className={cn("w-28 text-right", totalBad && "border-destructive")} />
                   </div>
                 )}
                 <div className="ml-auto flex flex-wrap items-end gap-3">
                   <div className="space-y-1">
-                    <Label htmlFor="find-student" className="text-xs">Find student</Label>
+                    <Label htmlFor="find-student" className="text-sm">Find student</Label>
                     <Input id="find-student" value={findQuery} placeholder="Name or class number" autoComplete="off"
                       onChange={(e) => { setFindQuery(e.target.value); setFindMiss(""); }}
                       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); jumpToStudent(); } }}
-                      className="h-9 w-52" />
+                      className="w-52" />
                   </div>
                   <Button type="button" variant="outline" onClick={jumpToStudent} disabled={!findQuery.trim()}>Go</Button>
                   <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -253,7 +254,7 @@ function EntryPage() {
                                 if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); move(i, 1); }
                                 if (e.key === "ArrowUp") { e.preventDefault(); move(i, -1); }
                               }}
-                              className={cn("h-8 w-32 uppercase", p && !p.ok && "border-destructive bg-destructive/5")} />
+                              className={cn("w-32 uppercase", p && !p.ok && "border-destructive bg-destructive/5")} />
                           </td>
                           <td className={cn("text-right", pct != null && pct < 50 && "text-destructive")}>{pct == null ? (p?.ok && p.absent ? "ABS" : "") : displayMark(pct)}</td>
                         </tr>
@@ -267,7 +268,7 @@ function EntryPage() {
                 <summary className="cursor-pointer select-none">Delete this paper</summary>
                 <div className="mt-3 max-w-md space-y-2">
                   <p>This removes {current.title} and its scores. Students stay on the class. Type the paper name to confirm.</p>
-                  <Label htmlFor="delete-name" className="text-xs">Paper name</Label>
+                  <Label htmlFor="delete-name" className="text-sm">Paper name</Label>
                   <Input id="delete-name" value={deleteName} autoComplete="off" onChange={(e) => setDeleteName(e.target.value)} placeholder={current.title} />
                   <Button type="button" variant="destructive" size="sm" disabled={remove.isPending || deleteName.trim() !== current.title} onClick={() => remove.mutate()}>Delete paper</Button>
                 </div>

@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/requiz")({
-  head: () => ({ meta: [{ title: "Re-quiz tracker · HLC Grading Portal" }, { name: "description", content: "Students under 50% or absent on section and chapter quizzes." }] }),
+  head: () => ({ meta: [{ title: "Re-quiz tracker, HLC Grading Portal" }, { name: "description", content: "Students under 50% or absent on section and chapter quizzes." }] }),
   component: RequizPage,
 });
 
@@ -167,14 +167,14 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
   const toggle = (key: string, on: boolean) => setPicked((current) => on ? [...new Set([...current, key])] : current.filter((item) => item !== key));
   return (
     <div className="space-y-6">
-      <PageHeader title={`Re-quiz tracker · ${v.cls.name} ${v.cls.term}`} subtitle={`${pending} pending. Email only the rows you select.`}
+      <PageHeader title="Re-quiz tracker" subtitle={`${v.cls.name} ${v.cls.term}. ${pending} pending. Email only the rows you select.`}
         actions={<div className="flex items-center gap-2"><Switch id="done" checked={showDone} onCheckedChange={setShowDone} /><Label htmlFor="done">Show completed</Label></div>} />
       <Section title="Under 50% or absent" note="Choose a quiz, tick the students, then confirm. The rest of the class is not emailed.">
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <div className="space-y-1">
-            <Label htmlFor="requiz-quiz" className="text-xs">Quiz</Label>
+            <Label htmlFor="requiz-quiz" className="text-sm">Quiz</Label>
             <Select value={quizId} onValueChange={setQuizId}>
-              <SelectTrigger id="requiz-quiz" className="h-9 w-64" aria-label="Quiz"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="requiz-quiz" className="w-64" aria-label="Quiz"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All quizzes</SelectItem>
                 {quizzes.map(([id, title]) => <SelectItem key={id} value={id}>{title}</SelectItem>)}
@@ -192,7 +192,8 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
                 const note = requizMessage(letter.name, letter.titles);
                 return (
                   <li key={letter.id}>
-                    <div className="font-medium">{letter.name} · {letter.address ?? "no school address"}</div>
+                    <div className="font-medium">{letter.name}</div>
+                    <div className="text-muted-foreground">{letter.address ?? "no school address"}</div>
                     <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{note.subject}{"\n"}{note.text}</p>
                   </li>
                 );

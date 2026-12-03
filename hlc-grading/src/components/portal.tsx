@@ -31,10 +31,10 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 
 export function Section({ title, note, children, className }: { title: string; note?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-lg border bg-card p-5 shadow-xs", className)}>
+    <section className={cn("rounded-lg border bg-card p-5", className)}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">{title}</h2>
-        {note && <span className="text-xs text-muted-foreground">{note}</span>}
+        {note && <span className="max-w-xl text-sm text-muted-foreground">{note}</span>}
       </div>
       {children}
     </section>
@@ -62,4 +62,4 @@ export function RankBadge({ rank }: { rank: number }) {
   );
 }
 
-export const tableCls = "w-full text-[15px] leading-6 [&_th]:border-b [&_th]:px-3 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground [&_td]:border-b [&_td]:px-3 [&_td]:py-2.5 [&_tr:last-child_td]:border-b-0";
+export const tableCls = "w-full text-base leading-6 [&_th]:border-b [&_th]:px-3 [&_th]:py-3 [&_th]:text-sm [&_th]:font-medium [&_th]:text-muted-foreground [&_td]:border-b [&_td]:px-3 [&_td]:py-3 [&_tr:last-child_td]:border-b-0";

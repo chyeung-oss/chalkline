@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Sign in · HLC Grading Portal" },
-      { name: "description", content: "Sign in with the school Google account already open in this browser." },
-      { property: "og:title", content: "Sign in · HLC Grading Portal" },
-      { property: "og:description", content: "Sign in with the school Google account already open in this browser." },
+      { title: "Sign in, HLC Grading Portal" },
+      { name: "description", content: "Sign in to see your marks and follow your progress." },
+      { property: "og:title", content: "Sign in, HLC Grading Portal" },
+      { property: "og:description", content: "Sign in to see your marks and follow your progress." },
     ],
   }),
   component: AuthPage,
@@ -53,19 +53,17 @@ function AuthPage() {
   return (
     <div className="grid min-h-screen grid-cols-1 lg:grid-cols-[1fr_480px]">
       <div className="hidden flex-col justify-between bg-primary p-12 text-primary-foreground lg:flex">
-        <div className="text-sm font-medium tracking-wide opacity-80">HLC · Mathematics</div>
+        <div className="text-sm font-medium opacity-80">HLC mathematics</div>
         <div>
           <h1 className="text-5xl font-semibold leading-tight">Grading Portal</h1>
-          <p className="mt-4 max-w-md text-lg opacity-85">Scores, WebSAMS marks, honors and re-quizzes for every class, in one calm place.</p>
+          <p className="mt-4 max-w-md text-lg opacity-85">See your marks and follow your progress.</p>
         </div>
-        <div className="text-xs opacity-60">Sign in with the Google account already open in this browser.</div>
       </div>
       <div className="flex items-center justify-center bg-background p-8">
         <div className="w-full max-w-sm">
           <h2 className="text-2xl font-semibold">Sign in</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Use the school Gmail already signed in on this browser. The teacher is chyeung@hlc.edu.hk. A student is their HLC number, for example HLC230009@hlc.edu.hk.
-          </p>
+          <p className="mt-2 text-base text-muted-foreground">See your marks and follow your progress.</p>
+          <p className="mt-2 text-base text-muted-foreground">Use your school Google account.</p>
           {denied ? (
             <p className="mt-6 text-sm text-muted-foreground">This Google account is not on the class list.</p>
           ) : null}

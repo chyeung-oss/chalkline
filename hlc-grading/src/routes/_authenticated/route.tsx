@@ -99,7 +99,7 @@ function Shell() {
           <div className="ml-auto flex flex-wrap items-center gap-3">
             {role === "teacher" && (
               <Select value={classId ?? ""} onValueChange={(v) => { setClassId(v); setPreviewStudentId(null); }}>
-                <SelectTrigger className="h-8 w-40" aria-label="Class"><SelectValue placeholder={noClass ? "No class yet" : "Choose a class"} /></SelectTrigger>
+                <SelectTrigger className="h-11 w-44" aria-label="Class"><SelectValue placeholder={noClass ? "No class yet" : "Choose a class"} /></SelectTrigger>
                 <SelectContent>{classes.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
               </Select>
             )}
@@ -113,7 +113,7 @@ function Shell() {
               {previewStudentId ? <Eye className="size-4" /> : <EyeOff className="size-4 text-muted-foreground" />}
               <span className="text-muted-foreground">Student view preview</span>
               <Select value={previewStudentId ?? "off"} onValueChange={(v) => setPreviewStudentId(v === "off" ? null : v)}>
-                <SelectTrigger className="h-8 w-72 bg-card" aria-label="Preview as student"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-11 w-72 bg-card" aria-label="Preview as student"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="off">Off — teacher view</SelectItem>
                   {roster.data?.map((s) => <SelectItem key={s.id} value={s.id}>{s.class_number}. {s.name}</SelectItem>)}

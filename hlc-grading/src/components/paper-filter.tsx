@@ -30,13 +30,13 @@ export function PaperFilter({
   const picked = selected.filter((id) => groupIds.has(id));
   const all = picked.length === 0;
   return (
-    <section className="rounded-lg border bg-card p-5 shadow-xs">
+    <section className="rounded-lg border bg-card p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">Show</h2>
-        <p className="text-xs text-muted-foreground">{hint}</p>
+        <p className="text-sm text-muted-foreground">{hint}</p>
       </div>
       <div className="mt-3" role="group" aria-label="Papers">
-        <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Papers</div>
+        <div className="mb-2 text-sm font-medium text-muted-foreground">Papers</div>
         <div className="flex flex-wrap gap-2">
           <Chip pressed={all} onClick={() => onSelected([])}>All papers</Chip>
           {groups.map((group) => (
@@ -48,14 +48,14 @@ export function PaperFilter({
       </div>
       {onFocus && focus && (
         <div className="mt-4" role="radiogroup" aria-label="Which marks">
-          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Marks</div>
+          <div className="mb-2 text-sm font-medium text-muted-foreground">Marks</div>
           <div className="flex flex-wrap gap-2">
             <Chip pressed={focus === "all"} onClick={() => onFocus("all")}>All marks</Chip>
             <Chip pressed={focus === "below-mean"} onClick={() => onFocus("below-mean")}>Below the class mean</Chip>
             <Chip pressed={focus === "failed"} onClick={() => onFocus("failed")}>Failed, under 50%</Chip>
             <Chip pressed={focus === "top3"} onClick={() => onFocus("top3")}>Top 3</Chip>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="mt-2 text-sm text-muted-foreground">
             {focus === "below-mean" && "Your percentage is under the class average. Absent work stays hidden."}
             {focus === "failed" && "Under 50%. Absent work stays hidden."}
             {focus === "top3" && "Quizzes where you placed in the top 3. A place needs at least 50%."}
