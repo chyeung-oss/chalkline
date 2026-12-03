@@ -17,15 +17,17 @@ export function PaperFilter({
   focus,
   onFocus,
   hint,
+  groups = PAPER_GROUPS,
 }: {
   selected: string[];
   onSelected: (ids: string[]) => void;
   focus?: MarkFocus;
   onFocus?: (focus: MarkFocus) => void;
   hint: string;
+  groups?: readonly { id: string; label: string }[];
 }) {
-  const groups = new Set(PAPER_GROUPS.map((group) => group.id));
-  const picked = selected.filter((id) => groups.has(id as (typeof PAPER_GROUPS)[number]["id"]));
+  const groupIds = new Set(groups.map((group) => group.id));
+  const picked = selected.filter((id) => groupIds.has(id));
   const all = picked.length === 0;
   return (
     <section className="rounded-lg border bg-card p-5 shadow-xs">
@@ -37,7 +39,7 @@ export function PaperFilter({
         <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Papers</div>
         <div className="flex flex-wrap gap-2">
           <Chip pressed={all} onClick={() => onSelected([])}>All papers</Chip>
-          {PAPER_GROUPS.map((group) => (
+          {groups.map((group) => (
             <Chip key={group.id} pressed={!all && picked.includes(group.id)} onClick={() => onSelected(togglePaper(picked, group.id))}>
               {group.label}
             </Chip>
@@ -57,7 +59,7 @@ export function PaperFilter({
             {focus === "below-mean" && "Your percentage is under the class average. Absent work stays hidden."}
             {focus === "failed" && "Under 50%. Absent work stays hidden."}
             {focus === "top3" && "Quizzes where you placed in the top 3. A place needs at least 50%."}
-            {focus === "all" && "Homework is included with All papers. The other choices leave it out."}
+            {focus === "all" && "Choose Homework to see only your letters. Absent homework stays ABS, and a blank stays not yet entered."}
           </p>
         </div>
       )}
