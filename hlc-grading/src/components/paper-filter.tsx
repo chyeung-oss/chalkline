@@ -1,7 +1,7 @@
 import { PAPER_GROUPS, togglePaper, type MarkFocus } from "@/lib/paper-filter";
 import { cn } from "@/lib/utils";
 
-const chip = "rounded-md border px-3 py-1.5 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring";
+const chip = "inline-flex min-h-11 items-center rounded-md border px-4 text-left text-base transition-colors focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring";
 
 function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: string }) {
   return (

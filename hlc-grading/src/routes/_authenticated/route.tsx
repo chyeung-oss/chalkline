@@ -89,10 +89,10 @@ function Shell() {
     <div className="min-h-screen">
       <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
         <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-6 py-2">
-          <Link to="/" className="shrink-0 font-serif text-lg font-semibold text-primary">HLC Grading</Link>
+          <Link to="/" className="inline-flex min-h-11 shrink-0 items-center font-serif text-lg font-semibold text-primary">HLC Grading</Link>
           <nav className="flex flex-wrap items-center gap-1">
             {links.map((l) => (
-              <Link key={l.to} to={l.to} className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              <Link key={l.to} to={l.to} className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 activeProps={{ className: "bg-accent font-medium text-accent-foreground" }}>{l.label}</Link>
             ))}
           </nav>
@@ -104,7 +104,7 @@ function Shell() {
               </Select>
             )}
             <span className="hidden text-xs text-muted-foreground xl:inline">{email}</span>
-            <Button variant="ghost" size="sm" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
+            <Button variant="ghost" size="sm" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
           </div>
         </div>
         {role === "teacher" && classId && (

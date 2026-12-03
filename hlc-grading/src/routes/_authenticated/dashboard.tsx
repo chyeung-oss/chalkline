@@ -227,16 +227,16 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
                 {paper.note ? <p className="mt-1 text-sm">{paper.note}</p> : null}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {paper.previews.map((preview, index) => (
-                    <img key={`${paper.assessmentId}:${index}`} src={`data:${preview.mime};base64,${preview.image}`} alt={`${paper.title}, page ${index + 1}`} className="max-h-48 rounded-md border object-contain" />
+                    <img key={`${paper.assessmentId}:${index}`} src={`data:${preview.mime};base64,${preview.image}`} alt={`${paper.title}, page ${index + 1}`} className="max-h-64 max-w-full rounded-md border object-contain" />
                   ))}
                 </div>
               </div>
-              <label className="text-sm">
+              <label className="block w-full max-w-sm text-base">
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/*"
                   multiple
-                  className="block w-full max-w-xs cursor-pointer rounded-md border-2 border-foreground bg-transparent px-3 py-2 text-sm file:mr-3 file:border-0 file:bg-transparent file:text-sm"
+                  className="block h-12 w-full cursor-pointer rounded-md border-2 border-foreground bg-transparent px-3 text-base file:mr-3 file:h-11 file:border-0 file:bg-transparent file:px-3 file:align-middle file:text-base"
                   disabled={upload.isPending}
                   aria-label={`Add pages for ${paper.title}`}
                   onChange={(event) => {
