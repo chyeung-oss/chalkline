@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { correctionOutcome, hesTeacherLine, hongKongToday, inspectCorrectionBytes, type HesReason, type PhotoCheck } from "./correction";
+import { combinePages, correctionOutcome, hesTeacherLine, hongKongToday, inspectCorrectionBytes, type HesReason, type PhotoCheck } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
 import { GRADES, KINDS, isRequizPaper, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
@@ -213,33 +213,38 @@ async function readPhoto(db: Db, path: string): Promise<PhotoCheck | null> {
 }
 
 async function photosFor(db: Db, assessmentIds: string[], studentId?: string) {
-  const photos = new Map<string, PhotoCheck | null>();
+  const photos = new Map<string, PhotoCheck[]>();
   if (!assessmentIds.length) return photos;
-  let query = db.from("corrections").select("assessment_id,student_id,storage_path").in("assessment_id", assessmentIds);
+  let query = db.from("corrections").select("assessment_id,student_id,storage_path,page").in("assessment_id", assessmentIds);
   if (studentId) query = query.eq("student_id", studentId);
   const rows = await query;
   if (rows.error) throw new Error("Could not load correction photos");
-  const list = rows.data ?? [];
+  const list = [...(rows.data ?? [])].sort((a, b) => a.page - b.page);
   for (let i = 0; i < list.length; i += 4) {
     const batch = list.slice(i, i + 4);
     const checked = await Promise.all(batch.map(async (row) => [key(row.assessment_id, row.student_id), await readPhoto(db, row.storage_path)] as const));
-    for (const [id, photo] of checked) photos.set(id, photo);
+    for (const [id, photo] of checked) {
+      if (!photo) continue;
+      photos.set(id, [...(photos.get(id) ?? []), photo]);
+    }
   }
   return photos;
 }
 
-function studentCorrectionList(loaded: Loaded, studentId: string, photos: Map<string, PhotoCheck | null>, today: string) {
+function studentCorrectionList(loaded: Loaded, studentId: string, photos: Map<string, PhotoCheck[]>, today: string) {
   return loaded.assessments.filter((paper) => paper.correctionDue).map((paper) => {
-    const photo = photos.get(key(paper.id, studentId)) ?? null;
+    const pages = photos.get(key(paper.id, studentId)) ?? [];
+    const photo = combinePages(pages);
     const outcome = correctionOutcome({ due: paper.correctionDue ?? null, today, photo });
     return {
       assessmentId: paper.id,
       title: paper.title,
       kind: paper.kind,
       due: paper.correctionDue ?? "",
-      uploaded: photo != null,
-      accepted: photo != null && !photo.blank && photo.green,
-      note: outcome.studentNote,
+      uploaded: pages.length > 0,
+      pages: pages.length,
+      accepted: photo?.accepted === true,
+      note: photo?.accepted ? null : outcome.studentNote,
     };
   });
 }
@@ -251,7 +256,7 @@ async function hesForClass(db: Db, loaded: Loaded) {
   const rows: { studentId: string; name: string; classNumber: number; assessmentId: string; title: string; due: string; reason: HesReason; line: string }[] = [];
   for (const paper of papers) {
     for (const student of loaded.students) {
-      const photo = photos.has(key(paper.id, student.id)) ? photos.get(key(paper.id, student.id)) ?? null : null;
+      const photo = combinePages(photos.get(key(paper.id, student.id)) ?? []);
       const outcome = correctionOutcome({ due: paper.correctionDue ?? null, today, photo });
       if (!outcome.detain || !outcome.reason) continue;
       rows.push({
@@ -272,7 +277,7 @@ async function hesForClass(db: Db, loaded: Loaded) {
 async function savedCorrectionPhotos(db: Db, loaded: Loaded) {
   const ids = loaded.assessments.map((paper) => paper.id);
   if (!ids.length) return [];
-  const rows = await db.from("corrections").select("assessment_id,student_id,uploaded_at").in("assessment_id", ids);
+  const rows = await db.from("corrections").select("assessment_id,student_id,uploaded_at,page").in("assessment_id", ids);
   if (rows.error) throw new Error("Could not load correction photos");
   const papers = new Map(loaded.assessments.map((paper) => [paper.id, paper]));
   const students = new Map(loaded.students.map((student) => [student.id, student]));
@@ -286,17 +291,18 @@ async function savedCorrectionPhotos(db: Db, loaded: Loaded) {
       studentId: student.id,
       name: student.name,
       classNumber: student.class_number,
+      page: row.page,
       uploadedAt: row.uploaded_at,
     }];
-  }).sort((a, b) => a.classNumber - b.classNumber || a.title.localeCompare(b.title));
+  }).sort((a, b) => a.classNumber - b.classNumber || a.title.localeCompare(b.title) || a.page - b.page);
 }
 
 export const openCorrectionPhoto = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ assessmentId: z.string().uuid(), studentId: z.string().uuid() }).parse(d))
+  .inputValidator((d) => z.object({ assessmentId: z.string().uuid(), studentId: z.string().uuid(), page: z.number().int().positive() }).parse(d))
   .handler(async ({ context, data }) => {
     mustTeach(context);
-    const row = await context.supabase.from("corrections").select("storage_path").eq("assessment_id", data.assessmentId).eq("student_id", data.studentId).maybeSingle();
+    const row = await context.supabase.from("corrections").select("storage_path").eq("assessment_id", data.assessmentId).eq("student_id", data.studentId).eq("page", data.page).maybeSingle();
     if (row.error || !row.data) throw new Error("No correction photo is saved for that student.");
     const file = await context.supabase.storage.from("corrections").download(row.data.storage_path);
     if (file.error || !file.data) throw new Error("Could not open the correction photo.");
@@ -334,23 +340,27 @@ export const uploadCorrection = createServerFn({ method: "POST" })
     const png = bytes[0] === 0x89 && bytes[1] === 0x50;
     if (!jpeg && !png) throw new Error("Upload a JPEG or PNG photo of the corrected paper.");
     const photo = inspectCorrectionBytes(new Uint8Array(bytes));
-    const path = `${student.id}/${data.assessmentId}.${jpeg ? "jpg" : "png"}`;
+    const previous = await context.supabase.from("corrections").select("page").eq("assessment_id", data.assessmentId).eq("student_id", student.id).order("page", { ascending: false }).limit(1);
+    if (previous.error) throw new Error("Could not save the correction.");
+    const page = (previous.data?.[0]?.page ?? 0) + 1;
+    const path = `${student.id}/${data.assessmentId}/${page}.${jpeg ? "jpg" : "png"}`;
     const stored = await context.supabase.storage.from("corrections").upload(path, bytes, {
-      upsert: true,
+      upsert: false,
       contentType: jpeg ? "image/jpeg" : "image/png",
     });
     if (stored.error) throw new Error("Could not store the photo.");
-    const saved = await context.supabase.from("corrections").upsert({
+    const saved = await context.supabase.from("corrections").insert({
       assessment_id: data.assessmentId,
       student_id: student.id,
+      page,
       storage_path: path,
       uploaded_at: new Date().toISOString(),
       blank: photo.blank,
-      has_green: photo.green,
-    }, { onConflict: "assessment_id,student_id" });
+      has_green: photo.accepted,
+    });
     if (saved.error) throw new Error("Could not save the correction.");
     const outcome = correctionOutcome({ due: paper.data.correction_due, today: hongKongToday(), photo });
-    return { ok: true as const, accepted: !photo.blank && photo.green, message: outcome.studentNote ?? "Correction photo saved." };
+    return { ok: true as const, accepted: photo.accepted, page, message: outcome.studentNote ?? "This page was saved." };
   });
 
 /** Teacher: whole-class view (or a student preview). Student: own marks plus top-3 names. */

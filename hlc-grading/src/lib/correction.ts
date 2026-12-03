@@ -1,12 +1,17 @@
 import { decode as decodeJpeg } from "jpeg-js";
 import { decode as decodePng } from "fast-png";
 
-export type HesReason = "no-upload" | "blank" | "no-green";
+export type HesReason = "no-upload" | "blank" | "unmarked" | "not-corrected";
+export type PhotoVerdict = "blank" | "unmarked" | "not-corrected" | "done";
 
 export interface PhotoCheck {
   blank: boolean;
-  green: boolean;
+  accepted: boolean;
+  verdict: PhotoVerdict;
 }
+
+export const CORRECTION_REJECTED = "This correction was not accepted. Upload the corrected original paper.";
+export const CORRECTION_SAVED = "This page was saved.";
 
 /** Calendar day in Hong Kong, YYYY-MM-DD. */
 export function hongKongToday(now = new Date()): string {
@@ -14,9 +19,9 @@ export function hongKongToday(now = new Date()): string {
 }
 
 /**
- * A photo counts only when green-pen writing is on the paper.
- * A blank image, or a photo of the original paper with no green writing, is not done.
- * The student note never mentions detention.
+ * A page is done only when the corrections sit on the marked mistakes of the original paper.
+ * A blank image, the unmarked original, or writing that misses those mistakes is not done.
+ * The student note never explains the check and never mentions detention.
  */
 export function correctionOutcome(input: { due: string | null; today: string; photo: PhotoCheck | null }): {
   detain: boolean;
@@ -28,70 +33,140 @@ export function correctionOutcome(input: { due: string | null; today: string; ph
     const late = input.today > input.due;
     return { detain: late, reason: late ? "no-upload" : null, studentNote: null };
   }
-  if (input.photo.blank) {
-    return { detain: true, reason: "blank", studentNote: "This photo is blank. Upload a photo of the paper with your green-pen corrections." };
-  }
-  if (!input.photo.green) {
-    return { detain: true, reason: "no-green", studentNote: "This photo does not show green-pen corrections on the paper." };
-  }
-  return { detain: false, reason: null, studentNote: "Correction photo saved." };
+  if (input.photo.accepted) return { detain: false, reason: null, studentNote: CORRECTION_SAVED };
+  const reason: HesReason = input.photo.verdict === "blank" ? "blank" : input.photo.verdict === "not-corrected" ? "not-corrected" : "unmarked";
+  return { detain: true, reason, studentNote: CORRECTION_REJECTED };
+}
+
+export function combinePages(pages: readonly PhotoCheck[]): PhotoCheck | null {
+  if (!pages.length) return null;
+  if (pages.every((page) => page.accepted)) return { blank: false, accepted: true, verdict: "done" };
+  return pages.find((page) => page.verdict === "blank")
+    ?? pages.find((page) => page.verdict === "not-corrected")
+    ?? pages.find((page) => !page.accepted)
+    ?? null;
 }
 
 export function hesTeacherLine(reason: HesReason): string {
   if (reason === "no-upload") return "The deadline passed with no correction photo. This student will be put in HES detention (留堂).";
   if (reason === "blank") return "The correction photo is blank. This student will be put in HES detention (留堂).";
-  return "The photo does not show green-pen corrections on the paper. This student will be put in HES detention (留堂).";
+  if (reason === "unmarked") return "The photo is the unmarked original paper. This student will be put in HES detention (留堂).";
+  return "The photo does not correct the marked mistakes on the original paper. This student will be put in HES detention (留堂).";
 }
 
-function isGreenInk(r: number, g: number, b: number): boolean {
+function colour(r: number, g: number, b: number) {
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
   const delta = max - min;
-  if (delta < 28 || max < 50 || max === 0) return false;
-  if (delta / max < 0.22) return false;
-  if (!(g > r && g > b)) return false;
-  let hue: number;
-  if (max === r) hue = 60 * (((g - b) / delta) % 6);
-  else if (max === g) hue = 60 * ((b - r) / delta + 2);
-  else hue = 60 * ((r - g) / delta + 4);
-  if (hue < 0) hue += 360;
-  return hue >= 75 && hue <= 170;
+  let hue = 0;
+  if (delta !== 0 && max !== 0) {
+    if (max === r) hue = 60 * (((g - b) / delta) % 6);
+    else if (max === g) hue = 60 * ((b - r) / delta + 2);
+    else hue = 60 * ((r - g) / delta + 4);
+    if (hue < 0) hue += 360;
+  }
+  return { hue, sat: max === 0 ? 0 : delta / max, max, delta, y: 0.299 * r + 0.587 * g + 0.114 * b };
 }
 
-/** Green writing has to cover a real stroke, not a speck, and not the whole frame. */
+function isCorrectionInk(r: number, g: number, b: number) {
+  const ink = colour(r, g, b);
+  return g > r + 6 && g + 4 >= b && ink.delta >= 14 && ink.sat >= 0.1 && ink.max >= 70 && ink.hue >= 65 && ink.hue <= 180;
+}
+
+function isMarkedMistake(r: number, g: number, b: number) {
+  const mark = colour(r, g, b);
+  return r > g + 14 && r > b + 8 && mark.sat >= 0.15 && mark.max >= 60 && (mark.hue <= 32 || mark.hue >= 332);
+}
+
+function check(verdict: PhotoVerdict): PhotoCheck {
+  return { blank: verdict === "blank", accepted: verdict === "done", verdict };
+}
+
+/** Corrections have to sit on the marked mistakes, not on a blank page or away from those marks. */
 export function inspectRgba(pixels: Uint8Array | Uint8ClampedArray, width: number, height: number): PhotoCheck {
   const count = width * height;
-  if (width < 40 || height < 40 || pixels.length < count * 4) return { blank: true, green: false };
+  if (width < 40 || height < 40 || pixels.length < count * 4) return check("blank");
+  const cell = 8;
+  const cols = Math.ceil(width / cell);
+  const rows = Math.ceil(height / cell);
+  const marked = new Uint8Array(cols * rows);
   let sum = 0;
   let sumSq = 0;
-  let green = 0;
+  let ink = 0;
+  let marks = 0;
+  let dark = 0;
   let minX = width;
   let maxX = 0;
   let minY = height;
   let maxY = 0;
+  let markSpanX = width;
+  let markMaxX = 0;
+  let markSpanY = height;
+  let markMaxY = 0;
+  const inkAt: number[] = [];
   for (let i = 0, p = 0; i < count; i++, p += 4) {
     const r = pixels[p] ?? 0;
     const g = pixels[p + 1] ?? 0;
     const b = pixels[p + 2] ?? 0;
-    const y = 0.299 * r + 0.587 * g + 0.114 * b;
-    sum += y;
-    sumSq += y * y;
-    if (!isGreenInk(r, g, b)) continue;
-    green++;
+    const pixel = colour(r, g, b);
+    sum += pixel.y;
+    sumSq += pixel.y * pixel.y;
     const x = i % width;
-    const row = Math.floor(i / width);
+    const y = Math.floor(i / width);
+    if (isMarkedMistake(r, g, b)) {
+      marks++;
+      marked[Math.floor(y / cell) * cols + Math.floor(x / cell)] = 1;
+      if (x < markSpanX) markSpanX = x;
+      if (x > markMaxX) markMaxX = x;
+      if (y < markSpanY) markSpanY = y;
+      if (y > markMaxY) markMaxY = y;
+      continue;
+    }
+    if (!isCorrectionInk(r, g, b)) {
+      if (pixel.y < 145 && pixel.sat < 0.22) dark++;
+      continue;
+    }
+    ink++;
+    inkAt.push(i);
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
-    if (row < minY) minY = row;
-    if (row > maxY) maxY = row;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
   }
   const mean = sum / count;
   const variance = Math.max(0, sumSq / count - mean * mean);
-  const span = green === 0 ? 0 : Math.max(maxX - minX, maxY - minY);
-  const ratio = green / count;
-  const greenWriting = green >= 120 && span >= 24 && ratio >= 0.00015 && ratio <= 0.35;
-  const blank = !greenWriting && green < 40 && (variance < 20 || (mean > 235 && variance < 50));
-  return { blank, green: greenWriting && !blank };
+  const inkSpan = ink === 0 ? 0 : Math.max(maxX - minX, maxY - minY);
+  const markSpan = marks === 0 ? 0 : Math.max(markMaxX - markSpanX, markMaxY - markSpanY);
+  const ratio = ink / count;
+  const writing = ink >= 80 && inkSpan >= 16 && ratio <= 0.35;
+  const mistakes = marks >= 40 && markSpan >= 10;
+  if (!writing && ink < 30 && marks < 20 && dark < count * 0.004 && (variance < 30 || (mean > 235 && variance < 80))) return check("blank");
+  if (!writing) return check("unmarked");
+  const reach = Math.max(40, Math.round(Math.min(width, height) * 0.14));
+  const reachCells = Math.ceil(reach / cell);
+  let near = 0;
+  for (const index of inkAt) {
+    const x = index % width;
+    const y = Math.floor(index / width);
+    const cx = Math.floor(x / cell);
+    const cy = Math.floor(y / cell);
+    let found = false;
+    for (let dy = -reachCells; dy <= reachCells && !found; dy++) {
+      const row = cy + dy;
+      if (row < 0 || row >= rows) continue;
+      for (let dx = -reachCells; dx <= reachCells; dx++) {
+        const col = cx + dx;
+        if (col < 0 || col >= cols) continue;
+        if (marked[row * cols + col]) {
+          found = true;
+          break;
+        }
+      }
+    }
+    if (found) near++;
+  }
+  if (!mistakes || near / ink < 0.28) return check("not-corrected");
+  return check("done");
 }
 
 export function decodeCorrectionImage(bytes: Uint8Array): { width: number; height: number; data: Uint8Array } | null {
@@ -128,6 +203,6 @@ export function decodeCorrectionImage(bytes: Uint8Array): { width: number; heigh
 
 export function inspectCorrectionBytes(bytes: Uint8Array): PhotoCheck {
   const image = decodeCorrectionImage(bytes);
-  if (!image) return { blank: true, green: false };
+  if (!image) return check("blank");
   return inspectRgba(image.data, image.width, image.height);
 }

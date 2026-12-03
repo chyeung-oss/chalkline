@@ -37,7 +37,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
   return (
     <div className="space-y-6">
       <PageHeader title={`Dashboard · ${v.cls.name} ${v.cls.term}`} subtitle="Absence and the continuous mark. Choose a student above to open that student's own dashboard." />
-      <Section title="HES detention (留堂)" note="A deadline with no photo, a blank photo, or a photo of the original paper with no green-pen corrections.">
+      <Section title="HES detention (留堂)" note="A deadline with no photo, a blank photo, the unmarked original, or a photo that does not correct the marked mistakes.">
         {v.hes.length === 0 ? <Empty>No student is on the HES list.</Empty> : (
           <div className="overflow-x-auto">
             <table className={tableCls}>
@@ -215,7 +215,7 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not upload"),
   });
   return (
-    <Section title="Corrections" note="Upload a photo of the paper with your green-pen corrections before the deadline.">
+    <Section title="Corrections" note="A paper has more than one page. Add a photo of each page of the corrected original paper before the deadline.">
       {papers.length === 0 ? <Empty>No correction deadline yet.</Empty> : (
         <ul className="space-y-4">
           {papers.map((paper) => (
@@ -223,24 +223,35 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
               <div>
                 <AssessmentName name={paper.title} kind={paper.kind} />
                 <p className="mt-1 text-sm text-muted-foreground">Deadline {formatDate(paper.due)}</p>
+                {paper.pages > 0 ? <p className="mt-1 text-sm text-muted-foreground">{paper.pages === 1 ? "1 page saved." : `${paper.pages} pages saved.`}</p> : null}
                 {paper.note ? <p className="mt-1 text-sm">{paper.note}</p> : null}
               </div>
               <label className="text-sm">
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/*"
+                  multiple
                   className="block text-sm"
                   disabled={upload.isPending}
-                  aria-label={`Upload green-pen correction for ${paper.title}`}
+                  aria-label={`Add pages for ${paper.title}`}
                   onChange={(event) => {
-                    const file = event.target.files?.[0];
+                    const files = [...(event.target.files ?? [])];
                     event.target.value = "";
-                    if (!file) return;
+                    if (!files.length) return;
                     const studentId = role === "teacher" ? previewStudentId : null;
                     if (role === "teacher" && !studentId) return;
-                    void fileToJpeg(file).then((image) => upload.mutate(studentId ? { assessmentId: paper.assessmentId, image, studentId } : { assessmentId: paper.assessmentId, image })).catch((error: unknown) => {
-                      toast.error(error instanceof Error ? error.message : "Could not read that photo.");
-                    });
+                    void (async () => {
+                      for (const file of files) {
+                        let image: string;
+                        try {
+                          image = await fileToJpeg(file);
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Could not read that photo.");
+                          return;
+                        }
+                        await upload.mutateAsync(studentId ? { assessmentId: paper.assessmentId, image, studentId } : { assessmentId: paper.assessmentId, image });
+                      }
+                    })();
                   }}
                 />
               </label>
@@ -255,7 +266,7 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
 function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] }) {
   const send = useServerFn(openCorrectionPhoto);
   const open = useMutation({
-    mutationFn: (input: { assessmentId: string; studentId: string }) => send({ data: input }),
+    mutationFn: (input: { assessmentId: string; studentId: string; page: number }) => send({ data: input }),
     onSuccess: (photo) => {
       const binary = atob(photo.image);
       const bytes = new Uint8Array(binary.length);
@@ -266,20 +277,21 @@ function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] 
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not open the photo"),
   });
   return (
-    <Section title="Correction photos" note="Each uploaded photo is kept. Open it here. Students do not see this list.">
+    <Section title="Correction photos" note="Every page is kept. Open each one here. Students do not see this list.">
       {photos.length === 0 ? <Empty>No correction photos yet.</Empty> : (
         <div className="overflow-x-auto">
           <table className={tableCls}>
-            <thead><tr><th className="w-16">No.</th><th>Name</th><th>Paper</th><th className="w-40">Uploaded</th><th className="w-28"></th></tr></thead>
+            <thead><tr><th className="w-16">No.</th><th>Name</th><th>Paper</th><th className="w-24">Page</th><th className="w-40">Uploaded</th><th className="w-28"></th></tr></thead>
             <tbody>
               {photos.map((photo) => (
-                <tr key={`${photo.assessmentId}:${photo.studentId}`}>
+                <tr key={`${photo.assessmentId}:${photo.studentId}:${photo.page}`}>
                   <td className="text-muted-foreground">{photo.classNumber}</td>
                   <td className="font-medium">{photo.name}</td>
                   <td>{photo.title}</td>
+                  <td className="text-muted-foreground">Page {photo.page}</td>
                   <td className="text-muted-foreground">{new Date(photo.uploadedAt).toLocaleString("en-GB", { timeZone: "Asia/Hong_Kong", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
                   <td className="text-right">
-                    <Button type="button" variant="outline" size="sm" disabled={open.isPending} onClick={() => open.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId })}>Open</Button>
+                    <Button type="button" variant="outline" size="sm" disabled={open.isPending} onClick={() => open.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>Open</Button>
                   </td>
                 </tr>
               ))}
