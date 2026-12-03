@@ -135,7 +135,8 @@ describe("teacher re-quiz mail", () => {
     const { fetcher, calls } = mockFetch((url) => {
       if (url.includes("tokeninfo")) return { status: 200, body: grant };
       n += 1;
-      return n === 1 ? { status: 200, body: { id: "msg" } } : { status: 403, body: { error: { message: "Gmail API has not been used in project 123 before or it is disabled." } } };
+      const disabled = "Gmail API has not been used in project 193381615172 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/gmail.googleapis.com/overview?project=193381615172 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.";
+      return n === 1 ? { status: 200, body: { id: "msg" } } : { status: 403, body: { error: { message: disabled, status: "PERMISSION_DENIED" } } };
     });
     const result = await deliverRequizMail([
       message("HLC220046@hlc.edu.hk"),
@@ -145,7 +146,7 @@ describe("teacher re-quiz mail", () => {
       ok: false,
       needsConsent: false,
       sent: 1,
-      blocked: "Gmail API has not been used in project 123 before or it is disabled.",
+      blocked: "Gmail is turned off for this app, so the letter was not sent.",
     });
     expect(calls.filter((call) => call.url.includes("messages/send"))).toHaveLength(2);
   });

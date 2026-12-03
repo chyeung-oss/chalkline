@@ -92,12 +92,28 @@ function studentAddress(address: string) {
   return /^(?:hlc\d+|\d+)@hlc\.edu\.hk$/i.test(email);
 }
 
-function googleFailure(body: unknown): string {
-  if (!body || typeof body !== "object") return "Google refused to send the message.";
+function googleText(body: unknown): string {
+  if (!body || typeof body !== "object") return "";
   const error = "error" in body ? body.error : null;
-  const message = error && typeof error === "object" && "message" in error ? String(error.message) : "";
-  if (!message || message.length > 300 || /ya29\.|access_token|client_secret/i.test(message)) return "Google refused to send the message.";
-  return message;
+  if (typeof error === "string") {
+    const description = "error_description" in body ? body.error_description : "";
+    return `${error} ${typeof description === "string" ? description : ""}`.trim();
+  }
+  if (!error || typeof error !== "object") return "";
+  const record = error as { message?: unknown; status?: unknown; errors?: { message?: unknown; reason?: unknown }[]; details?: { reason?: unknown }[] };
+  return [record.message, record.status, record.errors?.[0]?.reason, record.errors?.[0]?.message, record.details?.find((detail) => detail.reason)?.reason]
+    .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+    .join(" ");
+}
+
+/** Google's own "API disabled" sentence is longer than a short screen message, so say it plainly. */
+function googleFailure(body: unknown): string {
+  const text = googleText(body).replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+  if (!text || /ya29\.|access_token|client_secret/i.test(text)) return "Google refused to send the message.";
+  if (/has not been used in project|SERVICE_DISABLED|accessNotConfigured|is disabled/i.test(text)) {
+    return "Gmail is turned off for this app, so the letter was not sent.";
+  }
+  return text.slice(0, 180);
 }
 
 export async function deliverRequizMail(messages: OutboundMail[], accessToken: string, fetcher: typeof fetch): Promise<MailResult> {
