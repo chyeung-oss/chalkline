@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { combinePages, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
+import { combinePages, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
 import { GRADES, KINDS, isRequizPaper, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
@@ -384,9 +384,11 @@ export const uploadCorrection = createServerFn({ method: "POST" })
     const png = bytes[0] === 0x89 && bytes[1] === 0x50;
     if (!jpeg && !png) throw new Error("Upload a JPEG or PNG photo of the corrected paper.");
     const photo = inspectCorrectionBytes(new Uint8Array(bytes));
-    const previous = await context.supabase.from("corrections").select("page").eq("assessment_id", data.assessmentId).eq("student_id", student.id).order("page", { ascending: false }).limit(1);
+    const previous = await context.supabase.from("corrections").select("page,approved").eq("assessment_id", data.assessmentId).eq("student_id", student.id).order("page", { ascending: false });
     if (previous.error) throw new Error("Could not save the correction.");
-    const page = (previous.data?.[0]?.page ?? 0) + 1;
+    const savedPages = previous.data ?? [];
+    if (savedPages.length > 0 && savedPages.every((row) => row.approved)) throw new Error("This paper has already been seen.");
+    const page = (savedPages[0]?.page ?? 0) + 1;
     const path = `${student.id}/${data.assessmentId}/${page}.${jpeg ? "jpg" : "png"}`;
     const stored = await context.supabase.storage.from("corrections").upload(path, bytes, {
       upsert: false,
@@ -405,7 +407,7 @@ export const uploadCorrection = createServerFn({ method: "POST" })
       verdict: photo.verdict,
     });
     if (saved.error) throw new Error("Could not save the correction.");
-    return { ok: true as const, accepted: false, page, message: "This page was saved." };
+    return { ok: true as const, accepted: false, page, message: CORRECTION_SUBMITTED };
   });
 
 const reviewInput = z.object({

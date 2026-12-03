@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decode as decodeJpeg, encode as encodeJpeg } from "jpeg-js";
-import { CORRECTION_APPROVED, CORRECTION_REJECTED, CORRECTION_SAVED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, inspectRgba, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark } from "@/lib/correction";
+import { CORRECTION_APPROVED, CORRECTION_NOT_SUBMITTED, CORRECTION_REJECTED, CORRECTION_SAVED, CORRECTION_SEEN, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, inspectRgba, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark } from "@/lib/correction";
 import { classAverageBeside } from "@/lib/scoring";
 
 function canvas(width: number, height: number, paint: (x: number, y: number, data: Uint8Array, offset: number) => void) {
@@ -144,8 +144,12 @@ describe("correction photo check", () => {
     expect(correctionPaperStatus([{ mark: "green", approved: false }])).toBe("redo");
     expect(correctionPaperStatus([{ mark: "green", approved: true }, { mark: "red", approved: false }])).toBe("redo");
     expect(correctionPaperStatus([{ mark: "green", approved: true }])).toBe("approved");
-    expect(correctionStudentLine("approved")).toBe(CORRECTION_APPROVED);
-    expect(correctionStudentLine("redo")).toBe(CORRECTION_REJECTED);
+    expect(correctionStudentLine(null)).toBe(CORRECTION_NOT_SUBMITTED);
+    expect(correctionStudentLine("redo")).toBe(CORRECTION_SUBMITTED);
+    expect(correctionStudentLine("approved")).toBe(CORRECTION_SEEN);
+    expect(CORRECTION_SUBMITTED).toBe("Submitted");
+    expect(CORRECTION_SEEN).toBe("Submitted and seen");
+    expect(`${CORRECTION_NOT_SUBMITTED} ${CORRECTION_SUBMITTED} ${CORRECTION_SEEN}`).not.toMatch(/detention|yellow|ink|pen|colour|color/i);
     expect(`${CORRECTION_APPROVED} ${CORRECTION_REJECTED}`).not.toMatch(/yellow|ink|pen|colour|color/i);
   });
 });

@@ -229,14 +229,14 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
                 <AssessmentName name={paper.title} kind={paper.kind} />
                 <p className="mt-1 text-sm text-muted-foreground">Deadline {formatDate(paper.due)}</p>
                 {paper.pages > 0 ? <p className="mt-1 text-sm text-muted-foreground">{paper.pages === 1 ? "1 page saved." : `${paper.pages} pages saved.`}</p> : null}
-                {paper.note ? <p className="mt-1 text-sm">{paper.note}</p> : null}
+                <p className="mt-1 text-base">{paper.note}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {paper.previews.map((preview, index) => (
                     <img key={`${paper.assessmentId}:${index}`} src={`data:${preview.mime};base64,${preview.image}`} alt={`${paper.title}, page ${index + 1}`} className="max-h-64 max-w-full rounded-md border object-contain" />
                   ))}
                 </div>
               </div>
-              <label className="block w-full max-w-sm text-base">
+              {paper.accepted ? null : <label className="block w-full max-w-sm text-base">
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/*"
@@ -264,7 +264,7 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
                     })();
                   }}
                 />
-              </label>
+              </label>}
             </li>
           ))}
         </ul>

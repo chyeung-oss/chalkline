@@ -13,6 +13,9 @@ export interface PhotoCheck {
 export const CORRECTION_REJECTED = "This paper needs to be redone.";
 export const CORRECTION_SAVED = "This page was saved.";
 export const CORRECTION_APPROVED = "Approved.";
+export const CORRECTION_NOT_SUBMITTED = "Not submitted.";
+export const CORRECTION_SUBMITTED = "Submitted";
+export const CORRECTION_SEEN = "Submitted and seen";
 
 export type ReviewMark = "red" | "yellow" | "green";
 
@@ -41,10 +44,10 @@ export function correctionPaperStatus(pages: readonly { mark: ReviewMark | null;
   return pages.every((page) => page.approved) ? "approved" : "redo";
 }
 
-export function correctionStudentLine(status: "approved" | "redo" | null): string | null {
-  if (status === "approved") return CORRECTION_APPROVED;
-  if (status === "redo") return CORRECTION_REJECTED;
-  return null;
+export function correctionStudentLine(status: "approved" | "redo" | null): string {
+  if (status === "approved") return CORRECTION_SEEN;
+  if (status === "redo") return CORRECTION_SUBMITTED;
+  return CORRECTION_NOT_SUBMITTED;
 }
 
 /** Calendar day in Hong Kong, YYYY-MM-DD. */
