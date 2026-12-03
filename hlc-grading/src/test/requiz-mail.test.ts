@@ -10,10 +10,10 @@ const grant = {
   azp: HLC_GOOGLE_CLIENT_ID,
 };
 
-function message(to: string, titles = ["SQ2a"]): OutboundMail {
+function message(to: string, titles = ["SQ2a"], name = "Horton"): OutboundMail {
   return {
     to,
-    name: "Horton",
+    name,
     titles,
     keys: titles.map((title, index) => `${to}:${title}:${index}`),
     from: "chyeung@hlc.edu.hk",
@@ -88,8 +88,8 @@ describe("teacher re-quiz mail", () => {
       ? { status: 200, body: grant }
       : { status: 200, body: { id: "msg" } });
     const result = await deliverRequizMail([
-      message("HLC220046@hlc.edu.hk", ["SQ2a"]),
-      message("HLC230009@hlc.edu.hk", ["SQ3b"]),
+      message("HLC220046@hlc.edu.hk", ["SQ2a"], "Horton"),
+      message("HLC230009@hlc.edu.hk", ["SQ3b"], "Nadia"),
     ], token, fetcher);
     expect(result).toEqual({ ok: true, needsConsent: false, sent: 2 });
     const sent = calls.filter((call) => call.url.includes("messages/send"));
@@ -99,11 +99,13 @@ describe("teacher re-quiz mail", () => {
       "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
     ]);
     const bodies = sent.map((call) => decodeRaw(JSON.parse(call.body).raw as string));
-    expect(bodies[0]).toContain("To: HLC220046@hlc.edu.hk");
-    expect(bodies[0]).toContain("Subject: Re-quiz today after school");
-    expect(bodies[0]).toContain("Please come find me after school for a re-quiz on SQ2a.");
-    expect(bodies[0]).toContain("Best regards,\r\nMr. Yeung");
-    expect(bodies[1]).toContain("To: HLC230009@hlc.edu.hk");
+    const first = bodies[0] ?? "";
+    const second = bodies[1] ?? "";
+    expect(first).toContain("To: HLC220046@hlc.edu.hk");
+    expect(first).toContain("Subject: Re-quiz today after school");
+    expect(first.split("\r\n\r\n").slice(1).join("\r\n\r\n")).toBe("Dear Horton,\r\n\r\nPlease come find me after school for a re-quiz on SQ2a.\r\n\r\nBest regards,\r\nMr. Yeung");
+    expect(second.split("\r\n\r\n").slice(1).join("\r\n\r\n").startsWith("Dear Nadia,")).toBe(true);
+    expect(second).toContain("To: HLC230009@hlc.edu.hk");
     expect(bodies.join("\n")).not.toContain("HLC999999");
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CORRECTION_REJECTED, CORRECTION_SAVED, correctionOutcome, hesTeacherLine, inspectRgba } from "@/lib/correction";
+import { CORRECTION_APPROVED, CORRECTION_REJECTED, CORRECTION_SAVED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, inspectRgba, reviewMark } from "@/lib/correction";
 import { classAverageBeside } from "@/lib/scoring";
 
 function canvas(width: number, height: number, paint: (x: number, y: number, data: Uint8Array, offset: number) => void) {
@@ -75,5 +75,20 @@ describe("correction photo check", () => {
     const saved = correctionOutcome({ due, today: "2026-12-03", photo: { blank: false, accepted: true, verdict: "done" } });
     expect(saved).toEqual({ detain: false, reason: null, studentNote: CORRECTION_SAVED });
     expect(saved.studentNote).not.toMatch(hidden);
+  });
+
+  it("lets the teacher mark a page and tells the student only whether it is approved", () => {
+    expect(reviewMark({ blank: true, accepted: false, verdict: "blank" })).toBe("red");
+    expect(reviewMark({ blank: false, accepted: false, verdict: "unmarked" })).toBe("red");
+    expect(reviewMark({ blank: false, accepted: false, verdict: "not-corrected" })).toBe("red");
+    expect(reviewMark({ blank: false, accepted: true, verdict: "done" })).toBe("yellow");
+    expect(correctionPaperStatus([])).toBeNull();
+    expect(correctionPaperStatus([{ mark: "yellow", approved: true }])).toBe("approved");
+    expect(correctionPaperStatus([{ mark: "green", approved: false }])).toBe("redo");
+    expect(correctionPaperStatus([{ mark: "green", approved: true }, { mark: "red", approved: false }])).toBe("redo");
+    expect(correctionPaperStatus([{ mark: "green", approved: true }])).toBe("approved");
+    expect(correctionStudentLine("approved")).toBe(CORRECTION_APPROVED);
+    expect(correctionStudentLine("redo")).toBe(CORRECTION_REJECTED);
+    expect(`${CORRECTION_APPROVED} ${CORRECTION_REJECTED}`).not.toMatch(/yellow|ink|pen|colour|color/i);
   });
 });

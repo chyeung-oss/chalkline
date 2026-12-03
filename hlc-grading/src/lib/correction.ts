@@ -10,8 +10,27 @@ export interface PhotoCheck {
   verdict: PhotoVerdict;
 }
 
-export const CORRECTION_REJECTED = "This correction was not accepted. Upload the corrected original paper.";
+export const CORRECTION_REJECTED = "This paper needs to be redone.";
 export const CORRECTION_SAVED = "This page was saved.";
+export const CORRECTION_APPROVED = "Approved.";
+
+export type ReviewMark = "red" | "yellow" | "green";
+
+/** A complete correction is green only when the teacher has judged every wrong answer. The photo check never does that on its own. */
+export function reviewMark(photo: PhotoCheck): Exclude<ReviewMark, "green"> {
+  return photo.verdict === "done" ? "yellow" : "red";
+}
+
+export function correctionPaperStatus(pages: readonly { mark: ReviewMark | null; approved: boolean }[]): "approved" | "redo" | null {
+  if (!pages.length) return null;
+  return pages.every((page) => page.approved) ? "approved" : "redo";
+}
+
+export function correctionStudentLine(status: "approved" | "redo" | null): string | null {
+  if (status === "approved") return CORRECTION_APPROVED;
+  if (status === "redo") return CORRECTION_REJECTED;
+  return null;
+}
 
 /** Calendar day in Hong Kong, YYYY-MM-DD. */
 export function hongKongToday(now = new Date()): string {

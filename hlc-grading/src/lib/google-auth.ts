@@ -142,7 +142,7 @@ export async function deliverRequizMail(messages: OutboundMail[], accessToken: s
 
   let sent = 0;
   for (const message of messages) {
-    const note = requizMessage(message.titles);
+    const note = requizMessage(message.name, message.titles);
     const raw = encodeGmailRaw(gmailRaw({ from: TEACHER_EMAIL, to: message.to, subject: note.subject, text: note.text }));
     try {
       const res = await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {

@@ -340,10 +340,11 @@ export function requizNameList(titles: string[]) {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-export function requizMessage(titles: string[]) {
+export function requizMessage(name: string, titles: string[]) {
+  const student = name.replace(/[\r\n]+/g, " ").trim() || "student";
   return {
     subject: REQUIZ_SUBJECT,
-    text: `Please come find me after school for a re-quiz on ${requizNameList(titles)}.\n\nBest regards,\nMr. Yeung`,
+    text: `Dear ${student},\n\nPlease come find me after school for a re-quiz on ${requizNameList(titles)}.\n\nBest regards,\nMr. Yeung`,
   };
 }
 
@@ -380,7 +381,7 @@ export function requizOutbound(
     titles: group.titles,
     keys: group.keys,
     from: TEACHER_EMAIL,
-    ...requizMessage(group.titles),
+    ...requizMessage(group.name, group.titles),
   }));
 }
 

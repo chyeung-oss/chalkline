@@ -189,7 +189,7 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
             <p className="mt-1 text-sm text-muted-foreground">After you press Send, Google asks chyeung@hlc.edu.hk to allow sending mail. Each selected student gets one email from chyeung@hlc.edu.hk at their student number @hlc.edu.hk. Several papers are listed in that same email.</p>
             <ul className="mt-3 space-y-3 text-sm">
               {letters.map((letter) => {
-                const note = requizMessage(letter.titles);
+                const note = requizMessage(letter.name, letter.titles);
                 return (
                   <li key={letter.id}>
                     <div className="font-medium">{letter.name} · {letter.address ?? "no school address"}</div>

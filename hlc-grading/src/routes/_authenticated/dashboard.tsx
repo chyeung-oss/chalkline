@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Award } from "lucide-react";
 import { toast } from "sonner";
 import { useAppState, useView } from "@/lib/app-state";
-import { openCorrectionPhoto, uploadCorrection } from "@/lib/grading.functions";
+import { approveCorrection, deleteCorrectionPhoto, setCorrectionReview, uploadCorrection } from "@/lib/grading.functions";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
@@ -263,42 +263,69 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
   );
 }
 
+const REVIEW_MARKS = ["red", "yellow", "green"] as const;
+
 function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] }) {
-  const send = useServerFn(openCorrectionPhoto);
-  const open = useMutation({
-    mutationFn: (input: { assessmentId: string; studentId: string; page: number }) => send({ data: input }),
-    onSuccess: (photo) => {
-      const binary = atob(photo.image);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([bytes], { type: photo.mime }));
-      window.open(url, "_blank", "noopener");
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not open the photo"),
+  const qc = useQueryClient();
+  const setMark = useServerFn(setCorrectionReview);
+  const approve = useServerFn(approveCorrection);
+  const remove = useServerFn(deleteCorrectionPhoto);
+  const refresh = () => void qc.invalidateQueries({ queryKey: ["view"] });
+  const mark = useMutation({
+    mutationFn: (input: { assessmentId: string; studentId: string; page: number; mark: (typeof REVIEW_MARKS)[number] }) => setMark({ data: input }),
+    onSuccess: refresh,
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save that review"),
   });
+  const approval = useMutation({
+    mutationFn: (input: { assessmentId: string; studentId: string; page: number }) => approve({ data: input }),
+    onSuccess: refresh,
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not approve that page"),
+  });
+  const deletion = useMutation({
+    mutationFn: (input: { assessmentId: string; studentId: string; page: number }) => remove({ data: input }),
+    onSuccess: refresh,
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not delete the photo"),
+  });
+  const groups = new Map<string, TeacherView["correctionPhotos"]>();
+  for (const photo of photos) groups.set(photo.assessmentId, [...(groups.get(photo.assessmentId) ?? []), photo]);
   return (
-    <Section title="Correction photos" note="Every page is kept. Open each one here. Students do not see this list.">
-      {photos.length === 0 ? <Empty>No correction photos yet.</Empty> : (
-        <div className="overflow-x-auto">
-          <table className={tableCls}>
-            <thead><tr><th className="w-16">No.</th><th>Name</th><th>Paper</th><th className="w-24">Page</th><th className="w-40">Uploaded</th><th className="w-28"></th></tr></thead>
-            <tbody>
-              {photos.map((photo) => (
-                <tr key={`${photo.assessmentId}:${photo.studentId}:${photo.page}`}>
-                  <td className="text-muted-foreground">{photo.classNumber}</td>
-                  <td className="font-medium">{photo.name}</td>
-                  <td>{photo.title}</td>
-                  <td className="text-muted-foreground">Page {photo.page}</td>
-                  <td className="text-muted-foreground">{new Date(photo.uploadedAt).toLocaleString("en-GB", { timeZone: "Asia/Hong_Kong", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
-                  <td className="text-right">
-                    <Button type="button" variant="outline" size="sm" disabled={open.isPending} onClick={() => open.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>Open</Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <Section title="Correction photos" note="Each paper is grouped here, with the page on screen. Mark it, approve it, then you may delete the photo. Students do not see these marks.">
+      {photos.length === 0 ? <Empty>No correction photos yet.</Empty> : [...groups.values()].map((pages) => (
+        <div key={pages[0]!.assessmentId} className="mt-6 first:mt-0">
+          <h3 className="font-semibold">{pages[0]!.title}</h3>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {pages.map((photo) => (
+              <article key={`${photo.studentId}:${photo.page}`} className="rounded-md border p-3">
+                {photo.image && photo.mime ? (
+                  <img src={`data:${photo.mime};base64,${photo.image}`} alt={`${photo.name}, page ${photo.page}`} className="max-h-72 w-full rounded bg-muted object-contain" />
+                ) : <p className="text-sm text-muted-foreground">Preview unavailable.</p>}
+                <p className="mt-2 text-sm font-medium">{photo.classNumber}. {photo.name} · Page {photo.page}</p>
+                <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Review ${photo.name}, page ${photo.page}`}>
+                  {REVIEW_MARKS.map((colour) => (
+                    <button
+                      key={colour}
+                      type="button"
+                      aria-pressed={photo.mark === colour}
+                      disabled={mark.isPending}
+                      onClick={() => mark.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page, mark: colour })}
+                      className={cn("rounded-md border px-3 py-1 text-sm", photo.mark === colour ? colour === "green" ? "border-green-800 bg-green-700 text-white" : colour === "yellow" ? "border-amber-500 bg-amber-300 text-black" : "border-red-800 bg-red-700 text-white" : "bg-card")}
+                    >
+                      {colour === "green" ? "Green" : colour === "yellow" ? "Yellow" : "Red"}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {photo.mark === "green" ? "Every wrong answer looks corrected." : photo.mark === "yellow" ? "Partly done." : "Not done."}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button type="button" size="sm" disabled={photo.approved || approval.isPending} onClick={() => approval.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>{photo.approved ? "Approved" : "Approve"}</Button>
+                  {photo.approved ? <Button type="button" size="sm" variant="outline" disabled={deletion.isPending} onClick={() => deletion.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>Delete</Button> : null}
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
-      )}
+      ))}
     </Section>
   );
 }

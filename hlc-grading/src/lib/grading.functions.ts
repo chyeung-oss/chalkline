@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { combinePages, correctionOutcome, hesTeacherLine, hongKongToday, inspectCorrectionBytes, type HesReason, type PhotoCheck } from "./correction";
+import { combinePages, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, hongKongToday, inspectCorrectionBytes, reviewMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
 import { GRADES, KINDS, isRequizPaper, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
@@ -205,37 +205,44 @@ function embeddedClass(value: ClassRow | ClassRow[] | null): ClassRow | null {
 type Db = Parameters<typeof loadClass>[0];
 type Loaded = NonNullable<Awaited<ReturnType<typeof loadClass>>>;
 
-async function readPhoto(db: Db, path: string): Promise<PhotoCheck | null> {
+type StoredPage = { check: PhotoCheck | null; mark: ReviewMark | null; approved: boolean };
+
+async function readStoredPhoto(db: Db, path: string): Promise<{ check: PhotoCheck; mime: string; image: string } | null> {
   const file = await db.storage.from("corrections").download(path);
   if (file.error || !file.data) return null;
   const bytes = new Uint8Array(await file.data.arrayBuffer());
-  return inspectCorrectionBytes(bytes);
+  const mime = bytes[0] === 0x89 && bytes[1] === 0x50 ? "image/png" : "image/jpeg";
+  return { check: inspectCorrectionBytes(bytes), mime, image: Buffer.from(bytes).toString("base64") };
 }
 
 async function photosFor(db: Db, assessmentIds: string[], studentId?: string) {
-  const photos = new Map<string, PhotoCheck[]>();
+  const photos = new Map<string, StoredPage[]>();
   if (!assessmentIds.length) return photos;
-  let query = db.from("corrections").select("assessment_id,student_id,storage_path,page").in("assessment_id", assessmentIds);
+  let query = db.from("corrections").select("assessment_id,student_id,storage_path,page,mark,approved").in("assessment_id", assessmentIds);
   if (studentId) query = query.eq("student_id", studentId);
   const rows = await query;
   if (rows.error) throw new Error("Could not load correction photos");
   const list = [...(rows.data ?? [])].sort((a, b) => a.page - b.page);
   for (let i = 0; i < list.length; i += 4) {
     const batch = list.slice(i, i + 4);
-    const checked = await Promise.all(batch.map(async (row) => [key(row.assessment_id, row.student_id), await readPhoto(db, row.storage_path)] as const));
-    for (const [id, photo] of checked) {
-      if (!photo) continue;
-      photos.set(id, [...(photos.get(id) ?? []), photo]);
-    }
+    const checked = await Promise.all(batch.map(async (row) => {
+      const file = await readStoredPhoto(db, row.storage_path);
+      const stored: StoredPage = {
+        check: file?.check ?? null,
+        mark: row.mark === "red" || row.mark === "yellow" || row.mark === "green" ? row.mark : null,
+        approved: row.approved,
+      };
+      return [key(row.assessment_id, row.student_id), stored] as const;
+    }));
+    for (const [id, page] of checked) photos.set(id, [...(photos.get(id) ?? []), page]);
   }
   return photos;
 }
 
-function studentCorrectionList(loaded: Loaded, studentId: string, photos: Map<string, PhotoCheck[]>, today: string) {
+function studentCorrectionList(loaded: Loaded, studentId: string, photos: Map<string, StoredPage[]>) {
   return loaded.assessments.filter((paper) => paper.correctionDue).map((paper) => {
     const pages = photos.get(key(paper.id, studentId)) ?? [];
-    const photo = combinePages(pages);
-    const outcome = correctionOutcome({ due: paper.correctionDue ?? null, today, photo });
+    const status = correctionPaperStatus(pages);
     return {
       assessmentId: paper.id,
       title: paper.title,
@@ -243,8 +250,8 @@ function studentCorrectionList(loaded: Loaded, studentId: string, photos: Map<st
       due: paper.correctionDue ?? "",
       uploaded: pages.length > 0,
       pages: pages.length,
-      accepted: photo?.accepted === true,
-      note: photo?.accepted ? null : outcome.studentNote,
+      accepted: status === "approved",
+      note: correctionStudentLine(status),
     };
   });
 }
@@ -256,7 +263,7 @@ async function hesForClass(db: Db, loaded: Loaded) {
   const rows: { studentId: string; name: string; classNumber: number; assessmentId: string; title: string; due: string; reason: HesReason; line: string }[] = [];
   for (const paper of papers) {
     for (const student of loaded.students) {
-      const photo = combinePages(photos.get(key(paper.id, student.id)) ?? []);
+      const photo = combinePages((photos.get(key(paper.id, student.id)) ?? []).flatMap((page) => page.check ? [page.check] : []));
       const outcome = correctionOutcome({ due: paper.correctionDue ?? null, today, photo });
       if (!outcome.detain || !outcome.reason) continue;
       rows.push({
@@ -277,24 +284,36 @@ async function hesForClass(db: Db, loaded: Loaded) {
 async function savedCorrectionPhotos(db: Db, loaded: Loaded) {
   const ids = loaded.assessments.map((paper) => paper.id);
   if (!ids.length) return [];
-  const rows = await db.from("corrections").select("assessment_id,student_id,uploaded_at,page").in("assessment_id", ids);
+  const rows = await db.from("corrections").select("assessment_id,student_id,uploaded_at,page,mark,approved,storage_path").in("assessment_id", ids);
   if (rows.error) throw new Error("Could not load correction photos");
   const papers = new Map(loaded.assessments.map((paper) => [paper.id, paper]));
   const students = new Map(loaded.students.map((student) => [student.id, student]));
-  return (rows.data ?? []).flatMap((row) => {
-    const paper = papers.get(row.assessment_id);
-    const student = students.get(row.student_id);
-    if (!paper || !student) return [];
-    return [{
-      assessmentId: paper.id,
-      title: paper.title,
-      studentId: student.id,
-      name: student.name,
-      classNumber: student.class_number,
-      page: row.page,
-      uploadedAt: row.uploaded_at,
-    }];
-  }).sort((a, b) => a.classNumber - b.classNumber || a.title.localeCompare(b.title) || a.page - b.page);
+  const list = rows.data ?? [];
+  const ready = [];
+  for (let i = 0; i < list.length; i += 4) {
+    const batch = await Promise.all(list.slice(i, i + 4).map(async (row) => {
+      const paper = papers.get(row.assessment_id);
+      const student = students.get(row.student_id);
+      if (!paper || !student) return null;
+      const file = await readStoredPhoto(db, row.storage_path);
+      const stored = row.mark === "red" || row.mark === "yellow" || row.mark === "green" ? row.mark : null;
+      return {
+        assessmentId: paper.id,
+        title: paper.title,
+        studentId: student.id,
+        name: student.name,
+        classNumber: student.class_number,
+        page: row.page,
+        uploadedAt: row.uploaded_at,
+        mark: stored ?? (file ? reviewMark(file.check) : "red"),
+        approved: row.approved,
+        mime: file?.mime ?? null,
+        image: file?.image ?? null,
+      };
+    }));
+    ready.push(...batch.filter((row) => row != null));
+  }
+  return ready.sort((a, b) => a.title.localeCompare(b.title) || a.classNumber - b.classNumber || a.page - b.page);
 }
 
 export const openCorrectionPhoto = createServerFn({ method: "POST" })
@@ -359,8 +378,48 @@ export const uploadCorrection = createServerFn({ method: "POST" })
       has_green: photo.accepted,
     });
     if (saved.error) throw new Error("Could not save the correction.");
-    const outcome = correctionOutcome({ due: paper.data.correction_due, today: hongKongToday(), photo });
-    return { ok: true as const, accepted: photo.accepted, page, message: outcome.studentNote ?? "This page was saved." };
+    return { ok: true as const, accepted: false, page, message: "This page was saved." };
+  });
+
+const reviewInput = z.object({
+  assessmentId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  page: z.number().int().positive(),
+});
+
+export const setCorrectionReview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => reviewInput.extend({ mark: z.enum(["red", "yellow", "green"]) }).parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const saved = await context.supabase.from("corrections").update({ mark: data.mark }).eq("assessment_id", data.assessmentId).eq("student_id", data.studentId).eq("page", data.page);
+    if (saved.error) throw new Error("Could not save that review.");
+    return { ok: true as const };
+  });
+
+export const approveCorrection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => reviewInput.parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const saved = await context.supabase.from("corrections").update({ approved: true }).eq("assessment_id", data.assessmentId).eq("student_id", data.studentId).eq("page", data.page);
+    if (saved.error) throw new Error("Could not approve that page.");
+    return { ok: true as const };
+  });
+
+export const deleteCorrectionPhoto = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => reviewInput.parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const row = await context.supabase.from("corrections").select("storage_path,approved").eq("assessment_id", data.assessmentId).eq("student_id", data.studentId).eq("page", data.page).maybeSingle();
+    if (row.error || !row.data) throw new Error("That page is not saved.");
+    if (!row.data.approved) throw new Error("Approve this page before deleting it.");
+    const removed = await context.supabase.storage.from("corrections").remove([row.data.storage_path]);
+    if (removed.error) throw new Error("Could not delete the photo.");
+    const gone = await context.supabase.from("corrections").delete().eq("assessment_id", data.assessmentId).eq("student_id", data.studentId).eq("page", data.page);
+    if (gone.error) throw new Error("Could not delete the photo.");
+    return { ok: true as const };
   });
 
 /** Teacher: whole-class view (or a student preview). Student: own marks plus top-3 names. */
@@ -377,7 +436,7 @@ export const getView = createServerFn({ method: "GET" })
         if (!d) throw new Error("Class not found");
         const dueIds = d.assessments.filter((paper) => paper.correctionDue).map((paper) => paper.id);
         const photos = await photosFor(context.supabase, dueIds, st.id);
-        return { ...buildStudentView(d, st.id, [{ id: d.cls.id, label: classLabel(d.cls) }]), corrections: studentCorrectionList(d, st.id, photos, hongKongToday()) };
+        return { ...buildStudentView(d, st.id, [{ id: d.cls.id, label: classLabel(d.cls) }]), corrections: studentCorrectionList(d, st.id, photos) };
       }
       if (!data.classId) return { role: "empty" as const };
       const d = await loadClass(context.supabase, data.classId);
@@ -420,6 +479,6 @@ export const getView = createServerFn({ method: "GET" })
         parseHighlight(highlights.data),
         parsePaperStats(stats.data),
       ),
-      corrections: studentCorrectionList(loaded, pick.id, photos, hongKongToday()),
+      corrections: studentCorrectionList(loaded, pick.id, photos),
     };
   });

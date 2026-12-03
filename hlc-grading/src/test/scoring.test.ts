@@ -162,13 +162,13 @@ describe("scoring rules", () => {
       keys: ["a0:s"],
       from: "chyeung@hlc.edu.hk",
       subject: "Re-quiz today after school",
-      text: "Please come find me after school for a re-quiz on SQ1a.\n\nBest regards,\nMr. Yeung",
+      text: "Dear Nadia,\n\nPlease come find me after school for a re-quiz on SQ1a.\n\nBest regards,\nMr. Yeung",
     }]);
     expect(requizSelectionCovered(sent, [{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a1", studentId: "s" }])).toBe(false);
     const both = requizOutbound([{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a4", studentId: "s" }], items, students);
     expect(both).toHaveLength(1);
     expect(both[0]?.titles).toEqual(["SQ1a", "SQ2a"]);
-    expect(both[0]?.text).toBe("Please come find me after school for a re-quiz on SQ1a and SQ2a.\n\nBest regards,\nMr. Yeung");
+    expect(both[0]?.text).toBe("Dear Nadia,\n\nPlease come find me after school for a re-quiz on SQ1a and SQ2a.\n\nBest regards,\nMr. Yeung");
     expect(requizSelectionCovered(both, [{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a4", studentId: "s" }])).toBe(true);
   });
   it("keeps Paper 2 off S1 and S2, and off a class that declined it", () => {
@@ -193,12 +193,13 @@ describe("scoring rules", () => {
     expect(requizAddress("HLC230009")).toBe("HLC230009@hlc.edu.hk");
     expect(requizAddress("chan")).toBeNull();
     expect(requizAddress("math")).toBe("math@hlc.edu.hk");
-    expect(requizMessage(["Chapter 3 CQ"])).toEqual({
+    expect(requizMessage("Math Test", ["Chapter 3 CQ"])).toEqual({
       subject: "Re-quiz today after school",
-      text: "Please come find me after school for a re-quiz on Chapter 3 CQ.\n\nBest regards,\nMr. Yeung",
+      text: "Dear Math Test,\n\nPlease come find me after school for a re-quiz on Chapter 3 CQ.\n\nBest regards,\nMr. Yeung",
     });
-    expect(requizMessage(["Chapter 1 CQ", "Chapter 2 CQ"]).text).toBe("Please come find me after school for a re-quiz on Chapter 1 CQ and Chapter 2 CQ.\n\nBest regards,\nMr. Yeung");
-    expect(requizMessage(["Chapter 1 CQ", "Chapter 2 CQ", "SQ2a"]).text).toContain("Chapter 1 CQ, Chapter 2 CQ and SQ2a.");
+    expect(requizMessage("Math Test", ["Chapter 1 CQ", "Chapter 2 CQ"]).text.startsWith("Dear Math Test,\n\n")).toBe(true);
+    expect(requizMessage("Math Test", ["Chapter 1 CQ", "Chapter 2 CQ", "SQ2a"]).text).toContain("Chapter 1 CQ, Chapter 2 CQ and SQ2a.");
+    expect(requizMessage("Math Test", ["SQ1a"]).text.endsWith("Best regards,\nMr. Yeung")).toBe(true);
   });
   it("only a school-domain student number is a student", () => {
     expect(identityFromEmail("123456@hlc.edu.hk")).toEqual({ role: "student", studentNumber: "123456" });

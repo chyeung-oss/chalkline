@@ -25,9 +25,9 @@ export type Database = {
         ];
       };
       corrections: {
-        Row: { assessment_id: string; blank: boolean; has_green: boolean; page: number; storage_path: string; student_id: string; uploaded_at: string };
-        Insert: { assessment_id: string; blank: boolean; has_green: boolean; page?: number; storage_path: string; student_id: string; uploaded_at?: string };
-        Update: { assessment_id?: string; blank?: boolean; has_green?: boolean; page?: number; storage_path?: string; student_id?: string; uploaded_at?: string };
+        Row: { approved: boolean; assessment_id: string; blank: boolean; has_green: boolean; mark: string | null; page: number; storage_path: string; student_id: string; uploaded_at: string };
+        Insert: { approved?: boolean; assessment_id: string; blank: boolean; has_green: boolean; mark?: string | null; page?: number; storage_path: string; student_id: string; uploaded_at?: string };
+        Update: { approved?: boolean; assessment_id?: string; blank?: boolean; has_green?: boolean; mark?: string | null; page?: number; storage_path?: string; student_id?: string; uploaded_at?: string };
         Relationships: [
           { foreignKeyName: "corrections_assessment_id_fkey"; columns: ["assessment_id"]; isOneToOne: false; referencedRelation: "assessments"; referencedColumns: ["id"] },
           { foreignKeyName: "corrections_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
