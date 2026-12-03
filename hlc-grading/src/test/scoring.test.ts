@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -233,6 +233,24 @@ describe("scoring rules", () => {
     expect(homeworkLetter("A-", true)).toBe("ABS");
     expect(homeworkLetter(null, false)).toBe("not yet entered");
     expect(homeworkLetter("", false)).toBe("not yet entered");
+  });
+  it("ranks the overall top three with a chapter quiz worth more than a section quiz", () => {
+    expect(honorsWeight(1, 0)).toBeGreaterThan(honorsWeight(0, 1));
+    const students: Student[] = ["a", "b", "c", "d"].map((id, index) => ({ id, student_number: id, class_label: "4A", class_number: index + 1, name: id }));
+    const papers: Assessment[] = [
+      { id: "cq", kind: "CQ", title: "Chapter", total: 100, position: 1 },
+      { id: "sq", kind: "SQ", title: "Section", total: 100, position: 2 },
+    ];
+    const row = (assessment_id: string, student_id: string, score: number): Score => ({ assessment_id, student_id, grade: null, score, absent: false, requiz_done: false });
+    const map = buildScoreMap([
+      row("cq", "a", 90), row("cq", "b", 80), row("cq", "c", 70), row("cq", "d", 60),
+      row("sq", "d", 95), row("sq", "c", 90), row("sq", "b", 40), row("sq", "a", 30),
+    ]);
+    const board = leaderboard(papers, students, map);
+    expect(board.find((row) => row.studentId === "c")).toMatchObject({ cq: 1, sq: 1, rank: 1 });
+    expect(board.find((row) => row.studentId === "a")).toMatchObject({ cq: 1, sq: 0, rank: 2 });
+    expect(board.find((row) => row.studentId === "d")).toMatchObject({ cq: 0, sq: 1, rank: 4 });
+    expect(board.find((row) => row.studentId === "a")!.rank).toBeLessThan(board.find((row) => row.studentId === "d")!.rank);
   });
   it("a practice student stays out of the class average", () => {
     const paper: Assessment = { id: "p", kind: "SQ", title: "SQ1a", total: 10, position: 1 };

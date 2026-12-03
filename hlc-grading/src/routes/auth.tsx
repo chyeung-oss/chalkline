@@ -11,9 +11,9 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Sign in, HLC Grading Portal" },
-      { name: "description", content: "Sign in to see your marks and follow your progress." },
+      { name: "description", content: "Your marks are in, the ranking is set, and the top three are named." },
       { property: "og:title", content: "Sign in, HLC Grading Portal" },
-      { property: "og:description", content: "Sign in to see your marks and follow your progress." },
+      { property: "og:description", content: "Your marks are in, the ranking is set, and the top three are named." },
     ],
   }),
   component: AuthPage,
@@ -52,17 +52,18 @@ function AuthPage() {
 
   return (
     <div className="grid min-h-screen grid-cols-1 lg:grid-cols-[1fr_480px]">
-      <div className="hidden flex-col justify-between bg-primary p-12 text-primary-foreground lg:flex">
+      <div className="flex min-h-[70vh] flex-col bg-primary p-12 text-primary-foreground lg:min-h-screen">
         <div className="text-sm font-medium opacity-80">HLC mathematics</div>
-        <div>
-          <h1 className="text-5xl font-semibold leading-tight">Grading Portal</h1>
-          <p className="mt-4 max-w-md text-lg opacity-85">See your marks and follow your progress.</p>
+        <div className="flex flex-1 items-center">
+          <div>
+            <h1 className="text-5xl font-semibold leading-tight">Grading Portal</h1>
+            <p className="mt-4 max-w-md text-lg opacity-85">Your marks are in, the ranking is set, and the top three are named.</p>
+          </div>
         </div>
       </div>
       <div className="flex items-center justify-center bg-background p-8">
         <div className="w-full max-w-sm">
           <h2 className="text-2xl font-semibold">Sign in</h2>
-          <p className="mt-2 text-base text-muted-foreground">See your marks and follow your progress.</p>
           <p className="mt-2 text-base text-muted-foreground">Use your school Google account.</p>
           {denied ? (
             <p className="mt-6 text-sm text-muted-foreground">This Google account is not on the class list.</p>

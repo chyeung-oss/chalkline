@@ -16,19 +16,23 @@ export const Route = createFileRoute("/_authenticated/honors")({
 type Stat = { n: number; mean: number | null; sd: number | null; fail: number; absent: number };
 type Top = { rank: number; name: string; isMe?: boolean; pct?: number };
 
-function Board({ rows }: { rows: { rank: number; name: string; total: number; isMe?: boolean }[] }) {
+function Board({ rows }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean }[] }) {
   const top = rows.filter((r) => r.rank <= 3);
   return (
-    <Section title="Placement leaderboard" note="Ranked by top-three places this term.">
+    <Section title="Placement leaderboard" note="A chapter quiz in the top three counts for 3. A section quiz counts for 2.">
       {top.length === 0 ? <Empty>No placements yet.</Empty> : (
         <ol>
           {top.map((r, i) => (
-            <li key={i} className={cn("flex items-center gap-4 border-b py-4 last:border-b-0", r.rank === 1 && "border-l-4 border-l-primary pl-4", r.isMe && "text-primary")}>
+            <li key={i} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-4 last:border-b-0", r.rank === 1 && "border-l-4 border-l-primary pl-4", r.isMe && "text-primary")}>
               <RankBadge rank={r.rank} />
-              <span className={cn("min-w-0 flex-1 text-base", r.rank === 1 ? "font-semibold" : "font-medium")}>{r.name}{r.isMe ? " (you)" : ""}</span>
-              <span className="text-right">
-                <span className="block font-serif text-3xl font-semibold leading-none">{r.total}</span>
-                <span className="text-sm text-muted-foreground">{r.total === 1 ? "place" : "places"}</span>
+              <span className={cn("min-w-0 flex-1 basis-40 text-base", r.rank === 1 ? "font-semibold" : "font-medium")}>{r.name}{r.isMe ? " (you)" : ""}</span>
+              <span className="min-w-16 text-right">
+                <span className="block font-serif text-3xl font-semibold leading-none">{r.cq}</span>
+                <span className="text-sm text-muted-foreground">Chapter</span>
+              </span>
+              <span className="min-w-16 text-right">
+                <span className="block font-serif text-3xl font-semibold leading-none">{r.sq}</span>
+                <span className="text-sm text-muted-foreground">Section</span>
               </span>
             </li>
           ))}

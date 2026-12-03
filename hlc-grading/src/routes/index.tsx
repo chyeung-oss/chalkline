@@ -44,7 +44,7 @@ function HomePage() {
         <div className="text-sm font-medium opacity-80">HLC mathematics</div>
         <div>
           <h1 className="text-5xl font-semibold leading-tight">Grading Portal</h1>
-          <p className="mt-4 max-w-md text-lg opacity-85">See your marks and follow your progress.</p>
+          <p className="mt-4 max-w-md text-lg opacity-85">Your marks are in, the ranking is set, and the top three are named.</p>
         </div>
         <div className="text-xs opacity-60">Sign in with your school Gmail.</div>
       </div>

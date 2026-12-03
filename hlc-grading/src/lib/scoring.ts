@@ -248,7 +248,15 @@ export function assessmentStats(a: Assessment, students: Student[], map: ScoreMa
   return { n: vals.length, mean, sd, fail: vals.filter((v) => v < 50).length, absent };
 }
 
-/** Rank students by total top-3 placements across section and chapter quizzes. */
+/** Honors ranking only. A chapter-quiz top-three place counts for 3 and a section-quiz place for 2, the same 30 to 20 ratio as the continuous mark. The report card itself is unchanged. */
+export const HONORS_CQ_WEIGHT = 3;
+export const HONORS_SQ_WEIGHT = 2;
+
+export function honorsWeight(cq: number, sq: number) {
+  return cq * HONORS_CQ_WEIGHT + sq * HONORS_SQ_WEIGHT;
+}
+
+/** Rank students by weighted top-three places. Chapter quizzes weigh more than section quizzes. */
 export function leaderboard(assessments: Assessment[], students: Student[], map: ScoreMap) {
   const counts = new Map<string, { sq: number; cq: number }>();
   for (const s of students) counts.set(s.id, { sq: 0, cq: 0 });
@@ -260,10 +268,10 @@ export function leaderboard(assessments: Assessment[], students: Student[], map:
     }
   }
   const rows = [...counts.entries()]
-    .map(([studentId, c]) => ({ studentId, sq: c.sq, cq: c.cq, total: c.sq + c.cq }))
+    .map(([studentId, c]) => ({ studentId, sq: c.sq, cq: c.cq, total: c.sq + c.cq, weight: honorsWeight(c.cq, c.sq) }))
     .filter((r) => r.total > 0)
-    .sort((a, b) => b.total - a.total);
-  return rows.map((r) => ({ ...r, rank: 1 + rows.filter((o) => o.total > r.total).length }));
+    .sort((a, b) => b.weight - a.weight || b.cq - a.cq || a.studentId.localeCompare(b.studentId));
+  return rows.map((r) => ({ ...r, rank: 1 + rows.filter((o) => o.weight > r.weight).length }));
 }
 
 export function homeworkACount(assessments: Assessment[], studentId: string, map: ScoreMap): number {

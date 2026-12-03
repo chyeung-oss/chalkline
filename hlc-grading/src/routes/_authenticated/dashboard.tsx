@@ -140,7 +140,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
         </div>
         <div className="rounded-lg border bg-card p-5">
           <h2 className="font-semibold">Your ranking</h2>
-          <p className="mt-1 text-sm text-muted-foreground">By top-three places this term.</p>
+          <p className="mt-1 text-sm text-muted-foreground">A chapter quiz place counts for 3. A section quiz place counts for 2.</p>
           <p className="mt-3 font-serif text-5xl font-semibold leading-none text-primary">{v.card.rank == null ? "—" : placeWord(v.card.rank)}</p>
           <p className="mt-2 text-sm text-muted-foreground">{v.card.rank == null ? "No top-three place yet." : "On the placement board."}</p>
           <dl className="mt-6 border-t">

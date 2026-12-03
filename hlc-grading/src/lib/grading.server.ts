@@ -138,7 +138,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
     sq: tops("SQ"),
     cq: tops("CQ"),
     papers: paperRows(assessments, me.id, map, stats),
-    board: board.filter((r) => r.rank <= 3).map((r) => ({ rank: r.rank, name: name(r.studentId), total: r.total, isMe: r.studentId === me.id })),
+    board: board.filter((r) => r.rank <= 3).map((r) => ({ rank: r.rank, name: name(r.studentId), total: r.total, sq: r.sq, cq: r.cq, isMe: r.studentId === me.id })),
     card: { hwA: homeworkACount(assessments, me.id, map), sq: mine?.sq ?? 0, cq: mine?.cq ?? 0, rank: mine?.rank ?? null },
     requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
   };
@@ -146,7 +146,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
 
 export interface NameHighlight {
   top3: { assessmentId: string; rank: number; name: string; isMe: boolean }[];
-  board: { rank: number; name: string; total: number; isMe: boolean }[];
+  board: { rank: number; name: string; total: number; sq: number; cq: number; isMe: boolean }[];
   card: { sq: number; cq: number; rank: number | null };
 }
 
@@ -173,6 +173,8 @@ export function parseHighlight(value: Json): NameHighlight {
       rank: Number(field(p, "rank")),
       name: String(field(p, "name") ?? ""),
       total: Number(field(p, "total")),
+      sq: Number(field(p, "sq") ?? 0),
+      cq: Number(field(p, "cq") ?? 0),
       isMe: field(p, "isMe") === true,
     })),
     card: {
