@@ -310,14 +310,21 @@ export const uploadCorrection = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({
     assessmentId: z.string().uuid(),
     image: z.string().min(32).max(7_000_000),
+    studentId: z.string().uuid().optional(),
   }).parse(d))
   .handler(async ({ context, data }) => {
     const id = who(context);
-    if (id.role !== "student" || !id.studentNumber) throw new Error("Only a student can upload a correction.");
-    const numbers = [...new Set([id.studentNumber, id.studentNumber.toUpperCase()])];
-    const found = await context.supabase.from("students").select("id,class_id,student_number").in("student_number", numbers);
-    if (found.error) throw new Error("Could not find your class record.");
-    const student = (found.data ?? []).find((row) => rosterRowMatchesSession(row.student_number, context.email));
+    let student: { id: string; class_id: string } | undefined;
+    if (id.role === "student" && id.studentNumber) {
+      const numbers = [...new Set([id.studentNumber, id.studentNumber.toUpperCase()])];
+      const found = await context.supabase.from("students").select("id,class_id,student_number").in("student_number", numbers);
+      if (found.error) throw new Error("Could not find your class record.");
+      student = (found.data ?? []).find((row) => rosterRowMatchesSession(row.student_number, context.email));
+    } else if (id.role === "teacher" && data.studentId) {
+      const found = await context.supabase.from("students").select("id,class_id").eq("id", data.studentId).maybeSingle();
+      if (found.error) throw new Error("Could not find that student.");
+      student = found.data ?? undefined;
+    }
     if (!student) throw new Error("Could not find your class record.");
     const paper = await context.supabase.from("assessments").select("id,class_id,correction_due").eq("id", data.assessmentId).maybeSingle();
     if (paper.error || !paper.data || paper.data.class_id !== student.class_id) throw new Error("Could not find that paper.");

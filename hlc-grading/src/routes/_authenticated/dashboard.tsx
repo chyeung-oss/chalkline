@@ -203,11 +203,11 @@ async function fileToJpeg(file: File): Promise<string> {
 }
 
 function Corrections({ papers }: { papers: StudentView["corrections"] }) {
-  const { role } = useAppState();
+  const { role, previewStudentId } = useAppState();
   const qc = useQueryClient();
   const send = useServerFn(uploadCorrection);
   const upload = useMutation({
-    mutationFn: (input: { assessmentId: string; image: string }) => send({ data: input }),
+    mutationFn: (input: { assessmentId: string; image: string; studentId?: string }) => send({ data: input }),
     onSuccess: (result) => {
       toast(result.message);
       void qc.invalidateQueries({ queryKey: ["view"] });
@@ -230,13 +230,15 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
                   type="file"
                   accept="image/jpeg,image/png,image/*"
                   className="block text-sm"
-                  disabled={role !== "student" || upload.isPending}
+                  disabled={upload.isPending}
                   aria-label={`Upload green-pen correction for ${paper.title}`}
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";
-                    if (!file || role !== "student") return;
-                    void fileToJpeg(file).then((image) => upload.mutate({ assessmentId: paper.assessmentId, image })).catch((error: unknown) => {
+                    if (!file) return;
+                    const studentId = role === "teacher" ? previewStudentId : null;
+                    if (role === "teacher" && !studentId) return;
+                    void fileToJpeg(file).then((image) => upload.mutate(studentId ? { assessmentId: paper.assessmentId, image, studentId } : { assessmentId: paper.assessmentId, image })).catch((error: unknown) => {
                       toast.error(error instanceof Error ? error.message : "Could not read that photo.");
                     });
                   }}
