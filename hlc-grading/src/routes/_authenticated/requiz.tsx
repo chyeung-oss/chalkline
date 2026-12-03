@@ -29,7 +29,7 @@ function RequizPage() {
   if (v.role === "teacher") return <TeacherRequiz v={v} />;
   if (v.role === "student") {
     return (
-      <div className="space-y-6">
+      <div className="page-open space-y-6">
         <PageHeader title="My re-quizzes" subtitle="Quizzes under 50% or missed that still need a re-quiz." actions={<StudentClassPicker v={v} />} />
         <Section title="Pending">
           {v.requiz.length === 0 ? <Empty>Nothing pending.</Empty> : (
@@ -166,7 +166,7 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
   const allVisible = visibleKeys.length > 0 && visibleKeys.every((key) => picked.includes(key));
   const toggle = (key: string, on: boolean) => setPicked((current) => on ? [...new Set([...current, key])] : current.filter((item) => item !== key));
   return (
-    <div className="space-y-6">
+    <div className="page-open space-y-6">
       <PageHeader title="Re-quiz tracker" subtitle={`${v.cls.name} ${v.cls.term}. ${pending} pending. Email only the rows you select.`}
         actions={<div className="flex items-center gap-2"><Switch id="done" checked={showDone} onCheckedChange={setShowDone} /><Label htmlFor="done">Show completed</Label></div>} />
       <Section title="Under 50% or absent" note="Choose a quiz, tick the students, then confirm. The rest of the class is not emailed.">

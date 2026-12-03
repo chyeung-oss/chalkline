@@ -150,7 +150,7 @@ function EntryPage() {
   };
 
   return (
-    <div>
+    <div className="page-open">
       <PageHeader title="Data Entry" subtitle="Pick an assessment by its name. The category only decides how the mark is scored. Use ↑ ↓ or Enter to move between students." />
       <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="space-y-4">

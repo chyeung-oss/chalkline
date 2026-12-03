@@ -45,7 +45,7 @@ function NewClassPage() {
   });
 
   return (
-    <div>
+    <div className="page-open">
       <PageHeader title="Add class" subtitle="Paste the roster, check the preview, then create the class. Say whether this class needs Paper 2." />
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="Class details">

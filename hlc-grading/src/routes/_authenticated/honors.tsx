@@ -124,7 +124,7 @@ function TeacherHonors({ v }: { v: TeacherView }) {
   const quizzes = [...v.sq, ...v.cq];
   const lead = v.improvement.rows[0];
   return (
-    <div className="space-y-6">
+    <div className="page-open space-y-6">
       <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The ranking, the top three, and the best improvement. Exam papers are at the bottom.`} />
       <div className="grid gap-6 lg:grid-cols-2">
         <Board rows={v.board} />
@@ -171,7 +171,7 @@ function StudentHonors({ v }: { v: StudentView }) {
   const byId = new Map(v.papers.map((p) => [p.id, p]));
   const quizzes = [...v.sq, ...v.cq].filter((q) => shown.has(q.id)).map((q) => ({ ...q, stats: byId.get(q.id)?.stats ?? { n: 0, mean: null, sd: null, fail: 0, absent: 0 } }));
   return (
-    <div className="space-y-6">
+    <div className="page-open space-y-6">
       <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. Your ranking, then the top three on each quiz.`} actions={<StudentClassPicker v={v} />} />
       <Board rows={v.board} />
       <PaperFilter selected={selected} onSelected={setSelected} hint="The placement leaderboard stays for the whole term." />
