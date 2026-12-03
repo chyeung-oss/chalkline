@@ -2,7 +2,7 @@ import { decode as decodeJpeg } from "jpeg-js";
 import { decode as decodePng } from "fast-png";
 
 export type HesReason = "no-upload" | "blank" | "unmarked" | "not-corrected";
-export type PhotoVerdict = "blank" | "unmarked" | "not-corrected" | "done";
+export type PhotoVerdict = "blank" | "unmarked" | "not-corrected" | "partial" | "done";
 
 export interface PhotoCheck {
   blank: boolean;
@@ -16,9 +16,11 @@ export const CORRECTION_APPROVED = "Approved.";
 
 export type ReviewMark = "red" | "yellow" | "green";
 
-/** A complete correction is green only when the teacher has judged every wrong answer. The photo check never does that on its own. */
-export function reviewMark(photo: PhotoCheck): Exclude<ReviewMark, "green"> {
-  return photo.verdict === "done" ? "yellow" : "red";
+/** The photo check sets the colour. Green means every wrong answer is covered. Yellow means only some are. */
+export function reviewMark(photo: PhotoCheck): ReviewMark {
+  if (photo.verdict === "done") return "green";
+  if (photo.verdict === "partial") return "yellow";
+  return "red";
 }
 
 export function correctionPaperStatus(pages: readonly { mark: ReviewMark | null; approved: boolean }[]): "approved" | "redo" | null {
@@ -98,17 +100,113 @@ function isMarkedMistake(r: number, g: number, b: number) {
 }
 
 function check(verdict: PhotoVerdict): PhotoCheck {
-  return { blank: verdict === "blank", accepted: verdict === "done", verdict };
+  return { blank: verdict === "blank", accepted: verdict === "done" || verdict === "partial", verdict };
+}
+
+/**
+ * A circled or crossed answer is a wrong answer. A tick on a correct line is not.
+ * Green when every wrong answer has a correction beside it, yellow when only some do.
+ */
+function correctionCoverage(pixels: Uint8Array | Uint8ClampedArray, width: number, height: number): "done" | "partial" | "not-corrected" {
+  const cell = 4;
+  const cols = Math.ceil(width / cell);
+  const rows = Math.ceil(height / cell);
+  const marked = new Uint8Array(cols * rows);
+  const ink = new Uint8Array(cols * rows);
+  for (let i = 0, p = 0; i < width * height; i++, p += 4) {
+    const x = i % width;
+    const y = Math.floor(i / width);
+    const slot = Math.floor(y / cell) * cols + Math.floor(x / cell);
+    const r = pixels[p] ?? 0;
+    const g = pixels[p + 1] ?? 0;
+    const b = pixels[p + 2] ?? 0;
+    if (isMarkedMistake(r, g, b)) marked[slot] = 1;
+    else if (isCorrectionInk(r, g, b)) ink[slot] = 1;
+  }
+  const reach = Math.ceil(Math.max(40, Math.min(width, height) * 0.14) / cell);
+  const page = Math.min(width, height);
+  const seen = new Uint8Array(marked.length);
+  const rings: boolean[] = [];
+  const strokes: boolean[] = [];
+  for (let start = 0; start < marked.length; start++) {
+    if (!marked[start] || seen[start]) continue;
+    const queue = [start];
+    seen[start] = 1;
+    const cells: number[] = [];
+    while (queue.length) {
+      const current = queue.pop() ?? start;
+      cells.push(current);
+      const cx = current % cols;
+      const cy = Math.floor(current / cols);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+          const next = ny * cols + nx;
+          if (marked[next] && !seen[next]) {
+            seen[next] = 1;
+            queue.push(next);
+          }
+        }
+      }
+    }
+    let minX = cols;
+    let maxX = 0;
+    let minY = rows;
+    let maxY = 0;
+    let sumX = 0;
+    let sumY = 0;
+    for (const cellIndex of cells) {
+      const x = cellIndex % cols;
+      const y = Math.floor(cellIndex / cols);
+      sumX += x;
+      sumY += y;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const boxW = maxX - minX + 1;
+    const boxH = maxY - minY + 1;
+    const centerX = sumX / cells.length;
+    const centerY = sumY / cells.length;
+    const bins = [0, 0, 0, 0, 0, 0, 0, 0];
+    for (const cellIndex of cells) {
+      const angle = Math.atan2(Math.floor(cellIndex / cols) - centerY, (cellIndex % cols) - centerX);
+      bins[Math.min(7, Math.floor(((angle + Math.PI) / (2 * Math.PI)) * 8))] = 1;
+    }
+    let beside = false;
+    for (const cellIndex of cells) {
+      const x = cellIndex % cols;
+      const y = Math.floor(cellIndex / cols);
+      for (let dy = -reach; dy <= reach && !beside; dy++) {
+        for (let dx = -reach; dx <= reach; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+          if (ink[ny * cols + nx]) beside = true;
+        }
+      }
+    }
+    const span = Math.max(boxW, boxH) * cell;
+    const aspect = Math.max(boxW, boxH) / Math.min(boxW, boxH);
+    const directions = bins.reduce((total, bin) => total + bin, 0);
+    const ring = cells.length >= 8 && directions >= 6 && aspect < 1.45 && cells.length / (boxW * boxH) >= 0.18 && span >= 16 && span <= page * 0.2;
+    if (ring) rings.push(beside);
+    else if (cells.length >= 6 && span >= 12) strokes.push(beside);
+  }
+  const focus = rings.length ? rings : strokes;
+  const covered = focus.filter(Boolean).length;
+  if (!focus.length || covered === 0) return "not-corrected";
+  return covered === focus.length ? "done" : "partial";
 }
 
 /** Corrections have to sit on the marked mistakes, not on a blank page or away from those marks. */
 export function inspectRgba(pixels: Uint8Array | Uint8ClampedArray, width: number, height: number): PhotoCheck {
   const count = width * height;
   if (width < 40 || height < 40 || pixels.length < count * 4) return check("blank");
-  const cell = 8;
-  const cols = Math.ceil(width / cell);
-  const rows = Math.ceil(height / cell);
-  const marked = new Uint8Array(cols * rows);
   let sum = 0;
   let sumSq = 0;
   let ink = 0;
@@ -122,7 +220,6 @@ export function inspectRgba(pixels: Uint8Array | Uint8ClampedArray, width: numbe
   let markMaxX = 0;
   let markSpanY = height;
   let markMaxY = 0;
-  const inkAt: number[] = [];
   for (let i = 0, p = 0; i < count; i++, p += 4) {
     const r = pixels[p] ?? 0;
     const g = pixels[p + 1] ?? 0;
@@ -134,7 +231,6 @@ export function inspectRgba(pixels: Uint8Array | Uint8ClampedArray, width: numbe
     const y = Math.floor(i / width);
     if (isMarkedMistake(r, g, b)) {
       marks++;
-      marked[Math.floor(y / cell) * cols + Math.floor(x / cell)] = 1;
       if (x < markSpanX) markSpanX = x;
       if (x > markMaxX) markMaxX = x;
       if (y < markSpanY) markSpanY = y;
@@ -146,7 +242,6 @@ export function inspectRgba(pixels: Uint8Array | Uint8ClampedArray, width: numbe
       continue;
     }
     ink++;
-    inkAt.push(i);
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
     if (y < minY) minY = y;
@@ -161,31 +256,8 @@ export function inspectRgba(pixels: Uint8Array | Uint8ClampedArray, width: numbe
   const mistakes = marks >= 40 && markSpan >= 10;
   if (!writing && ink < 30 && marks < 20 && dark < count * 0.004 && (variance < 30 || (mean > 235 && variance < 80))) return check("blank");
   if (!writing) return check("unmarked");
-  const reach = Math.max(40, Math.round(Math.min(width, height) * 0.14));
-  const reachCells = Math.ceil(reach / cell);
-  let near = 0;
-  for (const index of inkAt) {
-    const x = index % width;
-    const y = Math.floor(index / width);
-    const cx = Math.floor(x / cell);
-    const cy = Math.floor(y / cell);
-    let found = false;
-    for (let dy = -reachCells; dy <= reachCells && !found; dy++) {
-      const row = cy + dy;
-      if (row < 0 || row >= rows) continue;
-      for (let dx = -reachCells; dx <= reachCells; dx++) {
-        const col = cx + dx;
-        if (col < 0 || col >= cols) continue;
-        if (marked[row * cols + col]) {
-          found = true;
-          break;
-        }
-      }
-    }
-    if (found) near++;
-  }
-  if (!mistakes || near / ink < 0.28) return check("not-corrected");
-  return check("done");
+  if (!mistakes) return check("not-corrected");
+  return check(correctionCoverage(pixels, width, height));
 }
 
 export function decodeCorrectionImage(bytes: Uint8Array): { width: number; height: number; data: Uint8Array } | null {

@@ -289,7 +289,7 @@ function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] 
   const groups = new Map<string, TeacherView["correctionPhotos"]>();
   for (const photo of photos) groups.set(photo.assessmentId, [...(groups.get(photo.assessmentId) ?? []), photo]);
   return (
-    <Section title="Correction photos" note="Each paper is grouped here, with the page on screen. Mark it, approve it, then you may delete the photo. Students do not see these marks.">
+    <Section title="Correction photos" note="Each paper is grouped here, with the page on screen. A complete correction is already green. Approve it, then you may delete the photo. Students do not see these marks.">
       {photos.length === 0 ? <Empty>No correction photos yet.</Empty> : [...groups.values()].map((pages) => (
         <div key={pages[0]!.assessmentId} className="mt-6 first:mt-0">
           <h3 className="font-semibold">{pages[0]!.title}</h3>
