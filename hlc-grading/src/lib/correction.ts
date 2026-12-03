@@ -1,4 +1,4 @@
-import { decode as decodeJpeg } from "jpeg-js";
+import { decode as decodeJpeg, encode as encodeJpeg } from "jpeg-js";
 import { decode as decodePng } from "fast-png";
 
 export type HesReason = "no-upload" | "blank" | "unmarked" | "not-corrected";
@@ -379,4 +379,61 @@ export function inspectCorrectionBytes(bytes: Uint8Array): PhotoCheck {
   const image = decodeCorrectionImage(bytes);
   if (!image) return check("blank");
   return inspectRgba(image.data, image.width, image.height);
+}
+
+const PREVIEW_EDGE = 480;
+
+/** A short preview for one opened row. The long side stays within 480 pixels. */
+export function smallCorrectionPreview(bytes: Uint8Array): { mime: string; image: string } | null {
+  const image = decodeCorrectionImage(bytes);
+  if (!image) return null;
+  const fitted = fitPreview(image.data, image.width, image.height, PREVIEW_EDGE);
+  if (fitted.width === image.width && fitted.height === image.height) {
+    const mime = bytes[0] === 0x89 && bytes[1] === 0x50 ? "image/png" : "image/jpeg";
+    return { mime, image: bytesToBase64(bytes) };
+  }
+  const encoded = encodeJpeg({ data: fitted.data, width: fitted.width, height: fitted.height }, 60);
+  const data = encoded.data instanceof Uint8Array ? encoded.data : new Uint8Array(encoded.data);
+  return { mime: "image/jpeg", image: bytesToBase64(data) };
+}
+
+function fitPreview(data: Uint8Array, width: number, height: number, maxEdge: number) {
+  const scale = Math.min(1, maxEdge / Math.max(width, height));
+  if (scale === 1) return { data, width, height };
+  const nextWidth = Math.max(1, Math.round(width * scale));
+  const nextHeight = Math.max(1, Math.round(height * scale));
+  const out = new Uint8Array(nextWidth * nextHeight * 4);
+  for (let y = 0; y < nextHeight; y++) {
+    const y0 = Math.floor((y * height) / nextHeight);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * height) / nextHeight));
+    for (let x = 0; x < nextWidth; x++) {
+      const x0 = Math.floor((x * width) / nextWidth);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * width) / nextWidth));
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      let count = 0;
+      for (let yy = y0; yy < y1; yy++) {
+        for (let xx = x0; xx < x1; xx++) {
+          const index = (yy * width + xx) * 4;
+          red += data[index] ?? 0;
+          green += data[index + 1] ?? 0;
+          blue += data[index + 2] ?? 0;
+          count += 1;
+        }
+      }
+      const offset = (y * nextWidth + x) * 4;
+      out[offset] = red / count;
+      out[offset + 1] = green / count;
+      out[offset + 2] = blue / count;
+      out[offset + 3] = 255;
+    }
+  }
+  return { data: out, width: nextWidth, height: nextHeight };
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
 }

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Award } from "lucide-react";
 import { toast } from "sonner";
 import { useAppState, useView } from "@/lib/app-state";
-import { approveCorrection, deleteCorrectionPhoto, setCorrectionReview, uploadCorrection } from "@/lib/grading.functions";
+import { approveCorrection, deleteCorrectionPhoto, previewCorrectionRow, setCorrectionReview, uploadCorrection } from "@/lib/grading.functions";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
@@ -281,8 +281,6 @@ function ColourMark({ mark }: { mark: (typeof REVIEW_MARKS)[number] }) {
 }
 
 function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] }) {
-  const [openStudent, setOpenStudent] = useState<string | null>(null);
-  const [hoverPage, setHoverPage] = useState<string | null>(null);
   const qc = useQueryClient();
   const setMark = useServerFn(setCorrectionReview);
   const approve = useServerFn(approveCorrection);
@@ -310,7 +308,7 @@ function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] 
     papers.set(photo.assessmentId, students);
   }
   return (
-    <Section title="Correction photos" note="Grouped by paper, then by student. The preview grows when the pointer is over it. Approve a page, then you may delete the photo. Students do not see these marks.">
+    <Section title="Correction photos" note="Grouped by paper, then by student. Open a student to load a small preview. It grows when the pointer is over it. Approve a page, then you may delete the photo. Students do not see these marks.">
       {photos.length === 0 ? <Empty>No correction photos yet.</Empty> : [...papers.entries()].map(([, students]) => {
         const first = [...students.values()][0]?.[0];
         if (!first) return null;
@@ -318,60 +316,98 @@ function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] 
           <div key={first.assessmentId} className="mt-6 first:mt-0">
             <h3 className="font-semibold">{first.title}</h3>
             <div className="mt-3 space-y-3">
-              {[...students.values()].map((pages) => {
-                const student = pages[0]!;
-                const key = `${student.assessmentId}:${student.studentId}`;
-                const open = openStudent === key;
-                return (
-                  <div key={key} className="rounded-md border">
-                    <div className="flex flex-wrap items-center gap-3 p-3">
-                      <button type="button" aria-expanded={open} className="text-sm font-medium" onClick={() => setOpenStudent(open ? null : key)}>
-                        {student.classNumber}. {student.name}
-                      </button>
-                      {pages.map((photo) => (
-                        <div key={photo.page} className="flex items-center gap-2">
-                          {photo.image && photo.mime ? (
-                            <img
-                              src={`data:${photo.mime};base64,${photo.image}`}
-                              alt=""
-                              onMouseEnter={() => setHoverPage(`${key}:${photo.page}`)}
-                              onMouseLeave={() => setHoverPage((current) => current === `${key}:${photo.page}` ? null : current)}
-                              className={cn("cursor-zoom-in rounded border", hoverPage === `${key}:${photo.page}` ? "h-auto max-h-[80vh] w-auto max-w-2xl object-contain" : "h-16 w-12 object-cover")}
-                            />
-                          ) : null}
-                          <ColourMark mark={photo.mark} />
-                          <Button type="button" size="sm" disabled={photo.approved || approval.isPending} onClick={() => approval.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>{photo.approved ? "Approved" : "Approve"}</Button>
-                          {photo.approved ? <Button type="button" size="sm" variant="outline" disabled={deletion.isPending} onClick={() => deletion.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}>Delete</Button> : null}
-                        </div>
-                      ))}
-                    </div>
-                    {open ? pages.map((photo) => (
-                      <div key={`open-${photo.page}`} className="border-t p-3">
-                        {photo.image && photo.mime ? <img src={`data:${photo.mime};base64,${photo.image}`} alt={`${photo.name}, page ${photo.page}`} className="max-h-72 rounded bg-muted object-contain" /> : <p className="text-sm text-muted-foreground">Preview unavailable.</p>}
-                        <p className="mt-2 text-sm">Page {photo.page}</p>
-                        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Review ${photo.name}, page ${photo.page}`}>
-                          {REVIEW_MARKS.map((colour) => (
-                            <button
-                              key={colour}
-                              type="button"
-                              aria-pressed={photo.mark === colour}
-                              aria-label={markPhrase(colour)}
-                              disabled={mark.isPending}
-                              onClick={() => mark.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page, mark: colour })}
-                              className={cn("size-8 rounded-full border", colour === "green" ? "bg-green-700" : colour === "yellow" ? "bg-amber-300" : "bg-red-700", photo.mark === colour && "ring-2 ring-foreground ring-offset-2")}
-                            />
-                          ))}
-                        </div>
-                        <p className="mt-2 text-xs text-muted-foreground">{photo.mark === "green" ? "No wrong mark, or every wrong mark is corrected." : photo.mark === "yellow" ? "Partly done." : "Not done."}</p>
-                      </div>
-                    )) : null}
-                  </div>
-                );
-              })}
+              {[...students.values()].map((pages) => (
+                <CorrectionStudent
+                  key={`${pages[0]!.assessmentId}:${pages[0]!.studentId}`}
+                  pages={pages}
+                  markPending={mark.isPending}
+                  approvalPending={approval.isPending}
+                  deletionPending={deletion.isPending}
+                  onMark={(photo, colour) => mark.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page, mark: colour })}
+                  onApprove={(photo) => approval.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}
+                  onDelete={(photo) => deletion.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId, page: photo.page })}
+                />
+              ))}
             </div>
           </div>
         );
       })}
     </Section>
+  );
+}
+
+function CorrectionStudent({ pages, markPending, approvalPending, deletionPending, onMark, onApprove, onDelete }: {
+  pages: TeacherView["correctionPhotos"];
+  markPending: boolean;
+  approvalPending: boolean;
+  deletionPending: boolean;
+  onMark: (photo: TeacherView["correctionPhotos"][number], mark: (typeof REVIEW_MARKS)[number]) => void;
+  onApprove: (photo: TeacherView["correctionPhotos"][number]) => void;
+  onDelete: (photo: TeacherView["correctionPhotos"][number]) => void;
+}) {
+  const student = pages[0]!;
+  const [open, setOpen] = useState(false);
+  const [hoverPage, setHoverPage] = useState<number | null>(null);
+  const load = useServerFn(previewCorrectionRow);
+  const preview = useQuery({
+    queryKey: ["correction-preview", student.assessmentId, student.studentId],
+    queryFn: () => load({ data: { assessmentId: student.assessmentId, studentId: student.studentId } }),
+    enabled: open,
+  });
+  const images = new Map((preview.data?.pages ?? []).map((page) => [page.page, page]));
+  return (
+    <div className="rounded-md border">
+      <div className="flex flex-wrap items-center gap-3 p-3">
+        <button type="button" aria-expanded={open} className="text-sm font-medium" onClick={() => setOpen((current) => !current)}>
+          {student.classNumber}. {student.name}
+        </button>
+        {pages.map((photo) => (
+          <div key={photo.page} className="flex items-center gap-2">
+            <ColourMark mark={photo.mark} />
+            <Button type="button" size="sm" disabled={photo.approved || approvalPending} onClick={() => onApprove(photo)}>{photo.approved ? "Approved" : "Approve"}</Button>
+            {photo.approved ? <Button type="button" size="sm" variant="outline" disabled={deletionPending} onClick={() => onDelete(photo)}>Delete</Button> : null}
+          </div>
+        ))}
+      </div>
+      {open ? (
+        <div className="border-t p-3">
+          {preview.isPending ? <p className="text-sm text-muted-foreground">Loading the preview.</p> : null}
+          {preview.isError ? <p className="text-sm text-muted-foreground">Preview unavailable.</p> : null}
+          <div className="flex flex-wrap gap-4">
+            {pages.map((photo) => {
+              const file = images.get(photo.page);
+              return (
+                <div key={`open-${photo.page}`}>
+                  {file ? (
+                    <img
+                      src={`data:${file.mime};base64,${file.image}`}
+                      alt={`${photo.name}, page ${photo.page}`}
+                      onMouseEnter={() => setHoverPage(photo.page)}
+                      onMouseLeave={() => setHoverPage((current) => current === photo.page ? null : current)}
+                      className={cn("cursor-zoom-in rounded border", hoverPage === photo.page ? "h-auto max-h-[80vh] w-auto max-w-2xl object-contain" : "h-16 w-12 object-cover")}
+                    />
+                  ) : preview.isPending ? null : <p className="text-sm text-muted-foreground">Preview unavailable.</p>}
+                  <p className="mt-2 text-sm">Page {photo.page}</p>
+                  <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Review ${photo.name}, page ${photo.page}`}>
+                    {REVIEW_MARKS.map((colour) => (
+                      <button
+                        key={colour}
+                        type="button"
+                        aria-pressed={photo.mark === colour}
+                        aria-label={markPhrase(colour)}
+                        disabled={markPending}
+                        onClick={() => onMark(photo, colour)}
+                        className={cn("size-8 rounded-full border", colour === "green" ? "bg-green-700" : colour === "yellow" ? "bg-amber-300" : "bg-red-700", photo.mark === colour && "ring-2 ring-foreground ring-offset-2")}
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">{photo.mark === "green" ? "No wrong mark, or every wrong mark is corrected." : photo.mark === "yellow" ? "Partly done." : "Not done."}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

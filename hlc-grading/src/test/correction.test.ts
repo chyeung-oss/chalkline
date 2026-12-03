@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CORRECTION_APPROVED, CORRECTION_REJECTED, CORRECTION_SAVED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, inspectRgba, photoFromVerdict, reviewMark, storedMark } from "@/lib/correction";
+import { decode as decodeJpeg, encode as encodeJpeg } from "jpeg-js";
+import { CORRECTION_APPROVED, CORRECTION_REJECTED, CORRECTION_SAVED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, inspectRgba, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark } from "@/lib/correction";
 import { classAverageBeside } from "@/lib/scoring";
 
 function canvas(width: number, height: number, paint: (x: number, y: number, data: Uint8Array, offset: number) => void) {
@@ -130,6 +131,14 @@ describe("correction photo check", () => {
     expect(storedMark("yellow", "done")).toBe("yellow");
     expect(storedMark(null, "done")).toBe("green");
     expect(storedMark(null, null)).toBe("red");
+    const wide = new Uint8Array(900 * 200 * 4);
+    wide.fill(240);
+    const jpeg = encodeJpeg({ data: wide, width: 900, height: 200 }, 80);
+    const preview = smallCorrectionPreview(jpeg.data instanceof Uint8Array ? jpeg.data : new Uint8Array(jpeg.data));
+    expect(preview?.mime).toBe("image/jpeg");
+    const fitted = decodeJpeg(Buffer.from(preview!.image, "base64"));
+    expect(Math.max(fitted.width, fitted.height)).toBeLessThanOrEqual(480);
+    expect(fitted.width).toBeGreaterThan(200);
     expect(correctionPaperStatus([])).toBeNull();
     expect(correctionPaperStatus([{ mark: "yellow", approved: true }])).toBe("approved");
     expect(correctionPaperStatus([{ mark: "green", approved: false }])).toBe("redo");

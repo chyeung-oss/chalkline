@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { combinePages, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
+import { combinePages, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
 import { GRADES, KINDS, isRequizPaper, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
@@ -303,32 +303,43 @@ async function savedCorrectionPhotos(db: Db, loaded: Loaded) {
   if (rows.error) throw new Error("Could not load correction photos");
   const papers = new Map(loaded.assessments.map((paper) => [paper.id, paper]));
   const students = new Map(loaded.students.map((student) => [student.id, student]));
-  const list = rows.data ?? [];
-  const ready = [];
-  for (let i = 0; i < list.length; i += 4) {
-    const batch = await Promise.all(list.slice(i, i + 4).map(async (row) => {
-      const paper = papers.get(row.assessment_id);
-      const student = students.get(row.student_id);
-      if (!paper || !student) return null;
-      const file = await readStoredImage(db, row.storage_path);
-      return {
-        assessmentId: paper.id,
-        title: paper.title,
-        studentId: student.id,
-        name: student.name,
-        classNumber: student.class_number,
-        page: row.page,
-        uploadedAt: row.uploaded_at,
-        mark: storedMark(row.mark, row.verdict),
-        approved: row.approved,
-        mime: file?.mime ?? null,
-        image: file?.image ?? null,
-      };
-    }));
-    ready.push(...batch.filter((row) => row != null));
-  }
+  const ready = (rows.data ?? []).flatMap((row) => {
+    const paper = papers.get(row.assessment_id);
+    const student = students.get(row.student_id);
+    if (!paper || !student) return [];
+    return [{
+      assessmentId: paper.id,
+      title: paper.title,
+      studentId: student.id,
+      name: student.name,
+      classNumber: student.class_number,
+      page: row.page,
+      uploadedAt: row.uploaded_at,
+      mark: storedMark(row.mark, row.verdict),
+      approved: row.approved,
+      mime: null,
+      image: null,
+    }];
+  });
   return ready.sort((a, b) => a.title.localeCompare(b.title) || a.classNumber - b.classNumber || a.page - b.page);
 }
+
+export const previewCorrectionRow = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ assessmentId: z.string().uuid(), studentId: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const rows = await context.supabase.from("corrections").select("page,storage_path").eq("assessment_id", data.assessmentId).eq("student_id", data.studentId).order("page");
+    if (rows.error) throw new Error("Could not load that preview.");
+    const pages = [];
+    for (const row of rows.data ?? []) {
+      const file = await context.supabase.storage.from("corrections").download(row.storage_path);
+      if (file.error || !file.data) continue;
+      const preview = smallCorrectionPreview(new Uint8Array(await file.data.arrayBuffer()));
+      if (preview) pages.push({ page: row.page, mime: preview.mime, image: preview.image });
+    }
+    return { pages };
+  });
 
 export const openCorrectionPhoto = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
