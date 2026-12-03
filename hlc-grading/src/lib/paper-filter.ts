@@ -3,10 +3,9 @@ import type { Kind } from "@/lib/scoring";
 export type MarkFocus = "all" | "below-mean" | "failed" | "top3";
 export type PaperGroup = "homework" | "cq" | "sq" | "other" | "exam";
 
-export const PAPER_GROUPS: { id: Exclude<PaperGroup, "homework">; label: string }[] = [
+export const PAPER_GROUPS: { id: Exclude<PaperGroup, "homework" | "other">; label: string }[] = [
   { id: "cq", label: "Chapter Quiz (CQ)" },
   { id: "sq", label: "Section Quiz (SQ)" },
-  { id: "other", label: "Other Quizzes" },
   { id: "exam", label: "Tests and Exams" },
 ];
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DASHBOARD_PAPER_GROUPS, paperGroup, togglePaper, visiblePapers } from "@/lib/paper-filter";
+import { DASHBOARD_PAPER_GROUPS, PAPER_GROUPS, paperGroup, togglePaper, visiblePapers } from "@/lib/paper-filter";
 
 const papers = [
   { id: "hw", group: "homework" as const, pct: 90, average: null, top3: false },
@@ -38,9 +38,9 @@ describe("paper filter", () => {
       "Homework",
       "Chapter Quiz (CQ)",
       "Section Quiz (SQ)",
-      "Other Quizzes",
       "Tests and Exams",
     ]);
+    expect(PAPER_GROUPS.map((group) => group.label)).toEqual(["Chapter Quiz (CQ)", "Section Quiz (SQ)", "Tests and Exams"]);
     expect(DASHBOARD_PAPER_GROUPS.some((group) => group.label.includes("Chapter 1"))).toBe(false);
   });
 
@@ -67,7 +67,7 @@ describe("paper filter", () => {
   });
 
   it("combines a group with the top 3 view", () => {
-    expect(visiblePapers(papers, ["sq", "other"], "top3").map((paper) => paper.id)).toEqual(["other"]);
+    expect(visiblePapers(papers, ["sq", "cq"], "top3").map((paper) => paper.id)).toEqual(["cq"]);
   });
 
   it("returns to every paper when the last group is cleared", () => {

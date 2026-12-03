@@ -88,6 +88,19 @@ export function combinePages(pages: readonly PhotoCheck[]): PhotoCheck | null {
     ?? null;
 }
 
+export function groupDetention<T extends { studentId: string; name: string; classNumber: number; assessmentId: string; title: string; due: string; line: string }>(rows: readonly T[]) {
+  const byStudent = new Map<string, { studentId: string; name: string; classNumber: number; papers: { assessmentId: string; title: string; due: string; line: string }[] }>();
+  for (const row of rows) {
+    const paper = { assessmentId: row.assessmentId, title: row.title, due: row.due, line: row.line };
+    const existing = byStudent.get(row.studentId);
+    if (existing) existing.papers.push(paper);
+    else byStudent.set(row.studentId, { studentId: row.studentId, name: row.name, classNumber: row.classNumber, papers: [paper] });
+  }
+  return [...byStudent.values()]
+    .map((student) => ({ ...student, papers: [...student.papers].sort((a, b) => a.title.localeCompare(b.title)) }))
+    .sort((a, b) => a.classNumber - b.classNumber || a.name.localeCompare(b.name));
+}
+
 export function hesTeacherLine(reason: HesReason): string {
   if (reason === "no-upload") return "The deadline passed with no correction photo. This student will be put in HES detention.";
   if (reason === "blank") return "The correction photo is blank. This student will be put in HES detention.";

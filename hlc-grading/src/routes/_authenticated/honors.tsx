@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useView } from "@/lib/app-state";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, RankBadge, Section, fmt, tableCls } from "@/components/portal";
+import { Button } from "@/components/ui/button";
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { paperGroup, visiblePapers } from "@/lib/paper-filter";
 import { KIND_LABEL, type Kind } from "@/lib/scoring";
@@ -165,22 +166,42 @@ function TeacherHonors({ v }: { v: TeacherView }) {
 
 function StudentHonors({ v }: { v: StudentView }) {
   const [selected, setSelected] = useState<string[]>([]);
+  const [mine, setMine] = useState(false);
+  const papers = useRef<HTMLDivElement>(null);
   const listed = v.papers.filter((p) => p.kind !== "HW");
   const shown = new Set(visiblePapers(listed.map((p) => ({ ...p, group: paperGroup(p.kind) })), selected).map((p) => p.id));
   const exams = listed.filter((p) => EXAM.includes(p.kind) && shown.has(p.id));
   const byId = new Map(v.papers.map((p) => [p.id, p]));
-  const quizzes = [...v.sq, ...v.cq].filter((q) => shown.has(q.id)).map((q) => ({ ...q, stats: byId.get(q.id)?.stats ?? { n: 0, mean: null, sd: null, fail: 0, absent: 0 } }));
+  const placed = [...v.sq, ...v.cq].filter((quiz) => quiz.top3.some((place) => place.isMe));
+  const quizzes = (mine ? placed : [...v.sq, ...v.cq]).filter((quiz) => shown.has(quiz.id)).map((quiz) => ({
+    ...quiz,
+    stats: byId.get(quiz.id)?.stats ?? { n: 0, mean: null, sd: null, fail: 0, absent: 0 },
+    top3: quiz.top3.map((place) => ({ rank: place.rank, name: place.name, isMe: place.isMe })),
+  }));
+  useEffect(() => {
+    if (!mine) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    papers.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [mine]);
   return (
     <div className="page-open space-y-6">
       <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. Your ranking, then the top three on each quiz.`} actions={<StudentClassPicker v={v} />} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" aria-pressed={mine} onClick={() => setMine((on) => !on)}>Your top three</Button>
+        <p className="text-sm text-muted-foreground">{mine ? "Showing the quizzes where you placed." : "Quizzes where you placed in the top three."}</p>
+      </div>
       <Board rows={v.board} />
       <PaperFilter selected={selected} onSelected={setSelected} hint="The placement leaderboard stays for the whole term." />
-      <Section title="Quizzes" note="The top three names. Scores of other students are not shown.">
-        {listed.some((p) => p.kind === "SQ" || p.kind === "CQ") && quizzes.length === 0 ? <Empty>No quizzes match this choice.</Empty> : <QuizCards quizzes={quizzes} />}
-      </Section>
-      <Section title="Exam papers" note="Class figures only. Individual scores stay on your dashboard.">
-        {listed.some((p) => EXAM.includes(p.kind)) && exams.length === 0 ? <Empty>No exam papers match this choice.</Empty> : <StatsTable rows={exams} />}
-      </Section>
+      <div ref={papers}>
+        <Section title={mine ? "Your top three" : "Quizzes"} note="The top three names. Scores of other students are not shown.">
+          {quizzes.length === 0 ? <Empty>{mine && placed.length === 0 ? "You have no top-three place yet." : listed.some((p) => p.kind === "SQ" || p.kind === "CQ") ? "No quizzes match this choice." : "No quizzes yet."}</Empty> : <QuizCards quizzes={quizzes} />}
+        </Section>
+      </div>
+      {!mine && (
+        <Section title="Exam papers" note="Class figures only. Individual scores stay on your dashboard.">
+          {listed.some((p) => EXAM.includes(p.kind)) && exams.length === 0 ? <Empty>No exam papers match this choice.</Empty> : <StatsTable rows={exams} />}
+        </Section>
+      )}
     </div>
   );
 }

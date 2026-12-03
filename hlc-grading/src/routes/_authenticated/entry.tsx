@@ -7,7 +7,7 @@ import { Plus, Save } from "lucide-react";
 import { addAssessment, deleteAssessment, getEntrySheet, saveScores } from "@/lib/grading.functions";
 import { useAppState } from "@/lib/app-state";
 import { findStudentIndex } from "@/lib/find-student";
-import { displayMark, GRADES, KINDS, KIND_LABEL, isGrade, type Kind } from "@/lib/scoring";
+import { displayMark, GRADES, KINDS, KIND_LABEL, isGrade, isTestKind, type Kind } from "@/lib/scoring";
 import { AssessmentName, Empty, PageHeader, tableCls } from "@/components/portal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,6 +84,7 @@ function EntryPage() {
   }, [current?.id, sheet.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const needsTotal = !!current && current.kind !== "HW";
+  const asksForCorrection = !!current && isTestKind(current.kind);
   const parsed = useMemo(() => Object.fromEntries(students.map((s) => [s.id, parse(current?.kind ?? "HW", draft[s.id] ?? "")])), [students, draft, current]);
   const invalid = Object.values(parsed).filter((p) => !p.ok).length;
   const totalNum = Number(total);
@@ -96,7 +97,7 @@ function EntryPage() {
       assessmentId: current!.id,
       title: nameDraft.trim(),
       givenOn: dateDraft || null,
-      correctionDue: dueDraft || null,
+      correctionDue: asksForCorrection ? (dueDraft || null) : null,
       total: needsTotal ? totalNum : null,
       entries: students.map((s) => { const p = parsed[s.id]; return p?.ok ? { student_id: s.id, grade: p.grade, score: p.score, absent: p.absent } : null; }).filter((x): x is NonNullable<typeof x> => !!x),
     } }),
@@ -199,10 +200,12 @@ function EntryPage() {
                   <Label htmlFor="assessment-date" className="text-sm">Date</Label>
                   <Input id="assessment-date" type="date" value={dateDraft} onChange={(e) => { setDateDraft(e.target.value); setDirty(true); }} className="w-44" />
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="correction-due" className="text-sm">Correction deadline</Label>
-                  <Input id="correction-due" type="date" value={dueDraft} onChange={(e) => { setDueDraft(e.target.value); setDirty(true); }} className="w-44" />
-                </div>
+                {asksForCorrection && (
+                  <div className="space-y-1">
+                    <Label htmlFor="correction-due" className="text-sm">Correction deadline</Label>
+                    <Input id="correction-due" type="date" value={dueDraft} onChange={(e) => { setDueDraft(e.target.value); setDirty(true); }} className="w-44" />
+                  </div>
+                )}
                 {needsTotal && (
                   <div className="space-y-1">
                     <Label htmlFor="total" className="text-sm">Total marks</Label>

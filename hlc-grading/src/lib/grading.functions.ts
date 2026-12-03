@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
+import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
-import { GRADES, KINDS, isRequizPaper, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
+import { GRADES, KINDS, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
 
@@ -75,7 +75,10 @@ export const saveScores = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     mustTeach(context);
     const db = context.supabase;
-    const up = await db.from("assessments").update({ total: data.total, title: data.title, given_on: data.givenOn, correction_due: data.correctionDue }).eq("id", data.assessmentId);
+    const existing = await db.from("assessments").select("kind").eq("id", data.assessmentId).maybeSingle();
+    if (existing.error || !existing.data) throw new Error("Could not save the assessment");
+    const correctionDue = isTestKind(existing.data.kind as Kind) ? data.correctionDue : null;
+    const up = await db.from("assessments").update({ total: data.total, title: data.title, given_on: data.givenOn, correction_due: correctionDue }).eq("id", data.assessmentId);
     if (up.error) throw new Error(up.error.code === "23505" ? "That name is already used in this class." : "Could not save the assessment");
     const rows = data.entries.map((e) => ({ assessment_id: data.assessmentId, ...e, updated_at: new Date().toISOString() }));
     if (rows.length) {
@@ -251,8 +254,12 @@ async function photosFor(db: Db, assessmentIds: string[], studentId?: string) {
   return photos;
 }
 
+function correctionDuePapers<T extends { kind: Kind; correctionDue?: string | null }>(papers: readonly T[]) {
+  return papers.filter((paper) => isTestKind(paper.kind) && !!paper.correctionDue);
+}
+
 function studentCorrectionList(loaded: Loaded, studentId: string, photos: Map<string, StoredPage[]>, excused: Set<string>) {
-  return loaded.assessments.filter((paper) => paper.correctionDue).map((paper) => {
+  return correctionDuePapers(loaded.assessments).map((paper) => {
     const pages = photos.get(key(paper.id, studentId)) ?? [];
     const excusedPaper = excused.has(key(paper.id, studentId));
     const status = excusedPaper ? "excused" as const : correctionPaperStatus(pages);
@@ -281,7 +288,7 @@ async function listExcuses(db: Db, assessmentIds: string[], studentId?: string) 
 
 async function hesForClass(db: Db, loaded: Loaded, excused: Set<string>) {
   const today = hongKongToday();
-  const papers = loaded.assessments.filter((paper) => paper.correctionDue);
+  const papers = correctionDuePapers(loaded.assessments);
   const saved = await correctionRecords(db, papers.map((paper) => paper.id));
   const photos = new Map<string, PhotoCheck[]>();
   for (const row of saved) photos.set(key(row.assessment_id, row.student_id), [...(photos.get(key(row.assessment_id, row.student_id)) ?? []), recordCheck(row)]);
@@ -303,7 +310,7 @@ async function hesForClass(db: Db, loaded: Loaded, excused: Set<string>) {
       });
     }
   }
-  return rows.sort((a, b) => a.classNumber - b.classNumber || a.title.localeCompare(b.title));
+  return groupDetention(rows);
 }
 
 async function savedCorrectionPhotos(db: Db, loaded: Loaded) {
@@ -386,9 +393,9 @@ export const uploadCorrection = createServerFn({ method: "POST" })
       student = found.data ?? undefined;
     }
     if (!student) throw new Error("Could not find your class record.");
-    const paper = await context.supabase.from("assessments").select("id,class_id,correction_due").eq("id", data.assessmentId).maybeSingle();
+    const paper = await context.supabase.from("assessments").select("id,class_id,kind,correction_due").eq("id", data.assessmentId).maybeSingle();
     if (paper.error || !paper.data || paper.data.class_id !== student.class_id) throw new Error("Could not find that paper.");
-    if (!paper.data.correction_due) throw new Error("This paper has no correction deadline.");
+    if (!isTestKind(paper.data.kind as Kind) || !paper.data.correction_due) throw new Error("This paper has no correction deadline.");
     const excuse = await context.supabase.from("correction_excuses").select("student_id").eq("assessment_id", data.assessmentId).eq("student_id", student.id).maybeSingle();
     if (excuse.error) throw new Error("Could not save the correction.");
     if (excuse.data) throw new Error(CORRECTION_EXCUSED);
@@ -473,8 +480,8 @@ export const setCorrectionExcuses = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ context, data }) => {
     mustTeach(context);
-    const paper = await context.supabase.from("assessments").select("id,class_id,correction_due").eq("id", data.assessmentId).maybeSingle();
-    if (paper.error || !paper.data?.correction_due) throw new Error("Could not find that paper.");
+    const paper = await context.supabase.from("assessments").select("id,class_id,kind,correction_due").eq("id", data.assessmentId).maybeSingle();
+    if (paper.error || !paper.data?.correction_due || !isTestKind(paper.data.kind as Kind)) throw new Error("Could not find that paper.");
     const unique = [...new Set(data.studentIds)];
     const roster = await context.supabase.from("students").select("id").eq("class_id", paper.data.class_id).in("id", unique);
     if (roster.error) throw new Error("Could not save that excuse.");
@@ -505,21 +512,21 @@ export const getView = createServerFn({ method: "GET" })
         if (!st) throw new Error("Student not found");
         const d = await loadClass(context.supabase, st.class_id);
         if (!d) throw new Error("Class not found");
-        const dueIds = d.assessments.filter((paper) => paper.correctionDue).map((paper) => paper.id);
+        const dueIds = correctionDuePapers(d.assessments).map((paper) => paper.id);
         const [photos, excuses] = await Promise.all([photosFor(context.supabase, dueIds, st.id), listExcuses(context.supabase, dueIds, st.id)]);
         return { ...buildStudentView(d, st.id, [{ id: d.cls.id, label: classLabel(d.cls) }]), corrections: studentCorrectionList(d, st.id, photos, new Set(excuses.map((row) => key(row.assessment_id, row.student_id)))) };
       }
       if (!data.classId) return { role: "empty" as const };
       const d = await loadClass(context.supabase, data.classId);
       if (!d) throw new Error("Class not found");
-      const dueIds = d.assessments.filter((paper) => paper.correctionDue).map((paper) => paper.id);
+      const dueIds = correctionDuePapers(d.assessments).map((paper) => paper.id);
       const excuses = await listExcuses(context.supabase, dueIds);
       const excused = new Set(excuses.map((row) => key(row.assessment_id, row.student_id)));
       return {
         ...buildTeacherView(d),
         hes: await hesForClass(context.supabase, d, excused),
         correctionPhotos: await savedCorrectionPhotos(context.supabase, d),
-        correctionPapers: d.assessments.filter((paper) => paper.correctionDue).map((paper) => ({ id: paper.id, title: paper.title, kind: paper.kind, due: paper.correctionDue ?? "" })),
+        correctionPapers: correctionDuePapers(d.assessments).map((paper) => ({ id: paper.id, title: paper.title, kind: paper.kind, due: paper.correctionDue ?? "" })),
         excuses: excuses.map((row) => ({ assessmentId: row.assessment_id, studentId: row.student_id })),
       };
     }
@@ -549,7 +556,7 @@ export const getView = createServerFn({ method: "GET" })
     ]);
     if (highlights.error || highlights.data == null) throw new Error("Could not load quiz names");
     if (stats.error || stats.data == null) throw new Error("Could not load class averages");
-    const dueIds = loaded.assessments.filter((paper) => paper.correctionDue).map((paper) => paper.id);
+    const dueIds = correctionDuePapers(loaded.assessments).map((paper) => paper.id);
     const [photos, excuses] = await Promise.all([photosFor(context.supabase, dueIds, pick.id), listExcuses(context.supabase, dueIds, pick.id)]);
     return {
       ...buildStudentViewSafe(

@@ -43,15 +43,23 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
         {v.hes.length === 0 ? <Empty>No student is on the HES list.</Empty> : (
           <div className="overflow-x-auto">
             <table className={tableCls}>
-              <thead><tr><th className="w-16">No.</th><th>Name</th><th>Paper</th><th>Deadline</th><th>Outcome</th></tr></thead>
+              <thead><tr><th className="w-16">No.</th><th>Name</th><th>Papers</th></tr></thead>
               <tbody>
                 {v.hes.map((row) => (
-                  <tr key={`${row.assessmentId}:${row.studentId}`}>
+                  <tr key={row.studentId}>
                     <td className="text-muted-foreground">{row.classNumber}</td>
                     <td className="font-medium">{row.name}</td>
-                    <td>{row.title}</td>
-                    <td className="text-muted-foreground">{formatDate(row.due)}</td>
-                    <td>{row.line}</td>
+                    <td>
+                      <ul>
+                        {row.papers.map((paper) => (
+                          <li key={paper.assessmentId} className="border-b py-2 last:border-b-0">
+                            <span className="font-medium">{paper.title}</span>
+                            <span className="text-muted-foreground"> {formatDate(paper.due)}</span>
+                            <span className="mt-1 block">{paper.line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </td>
                   </tr>
                 ))}
               </tbody>

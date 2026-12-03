@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decode as decodeJpeg, encode as encodeJpeg } from "jpeg-js";
-import { CORRECTION_APPROVED, CORRECTION_EXCUSED, CORRECTION_NOT_SUBMITTED, CORRECTION_REJECTED, CORRECTION_SAVED, CORRECTION_SEEN, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, hesTeacherLine, inspectRgba, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark } from "@/lib/correction";
-import { classAverageBeside } from "@/lib/scoring";
+import { CORRECTION_APPROVED, CORRECTION_EXCUSED, CORRECTION_NOT_SUBMITTED, CORRECTION_REJECTED, CORRECTION_SAVED, CORRECTION_SEEN, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, inspectRgba, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark } from "@/lib/correction";
+import { classAverageBeside, isTestKind } from "@/lib/scoring";
 
 function canvas(width: number, height: number, paint: (x: number, y: number, data: Uint8Array, offset: number) => void) {
   const data = new Uint8Array(width * height * 4);
@@ -156,5 +156,20 @@ describe("correction photo check", () => {
     expect(CORRECTION_SEEN).toBe("Submitted and seen");
     expect(`${CORRECTION_NOT_SUBMITTED} ${CORRECTION_SUBMITTED} ${CORRECTION_SEEN}`).not.toMatch(/detention|yellow|ink|pen|colour|color/i);
     expect(`${CORRECTION_APPROVED} ${CORRECTION_REJECTED}`).not.toMatch(/yellow|ink|pen|colour|color/i);
+  });
+
+  it("keeps one detention row per student and leaves homework out of corrections", () => {
+    expect(isTestKind("HW")).toBe(false);
+    expect(isTestKind("DAILY")).toBe(false);
+    for (const kind of ["SQ", "CQ", "TERM", "MOCK", "FINAL1", "FINAL2"] as const) expect(isTestKind(kind)).toBe(true);
+    const line = "The deadline passed with no correction photo. This student will be put in HES detention.";
+    const grouped = groupDetention([
+      { studentId: "b", name: "Bea", classNumber: 2, assessmentId: "sq", title: "SQ 1", due: "2026-10-01", line },
+      { studentId: "a", name: "Ada", classNumber: 1, assessmentId: "cq", title: "CQ 2", due: "2026-10-02", line },
+      { studentId: "a", name: "Ada", classNumber: 1, assessmentId: "term", title: "Term test", due: "2026-11-01", line: "The correction photo is blank. This student will be put in HES detention." },
+    ]);
+    expect(grouped.map((row) => row.name)).toEqual(["Ada", "Bea"]);
+    expect(grouped[0]?.papers.map((paper) => paper.title)).toEqual(["CQ 2", "Term test"]);
+    expect(new Set(grouped.map((row) => row.name)).size).toBe(grouped.length);
   });
 });
