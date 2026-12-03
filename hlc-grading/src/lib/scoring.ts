@@ -24,7 +24,11 @@ export const GRADE_VALUE: Record<Grade, number> = {
 export const CA_WEIGHTS = { HW: 30, SQ: 20, CQ: 30, MOCK: 10, DAILY: 10 } as const;
 
 export interface Assessment { id: string; kind: Kind; title: string; total: number | null; position: number; givenOn?: string | null; correctionDue?: string | null }
-export interface Student { id: string; student_number: string; class_label: string; class_number: number; name: string }
+export interface Student { id: string; student_number: string; class_label: string; class_number: number; name: string; practice?: boolean }
+
+function countedStudents(students: Student[]) {
+  return students.filter((student) => !student.practice);
+}
 export interface Score { assessment_id: string; student_id: string; grade: string | null; score: number | null; absent: boolean; requiz_done: boolean }
 
 export type ScoreMap = Map<string, Score>; // key `${assessmentId}:${studentId}`
@@ -200,7 +204,7 @@ export function top3(values: { studentId: string; pct: number }[]): Placement[] 
 
 export function assessmentTop3(a: Assessment, students: Student[], map: ScoreMap): Placement[] {
   const vals: { studentId: string; pct: number }[] = [];
-  for (const s of students) {
+  for (const s of countedStudents(students)) {
     const p = entryPct(a, map.get(key(a.id, s.id)));
     if (typeof p === "number") vals.push({ studentId: s.id, pct: p });
   }
@@ -228,7 +232,7 @@ export interface Stats { n: number; mean: number | null; sd: number | null; fail
 export function assessmentStats(a: Assessment, students: Student[], map: ScoreMap): Stats {
   const vals: number[] = [];
   let absent = 0;
-  for (const s of students) {
+  for (const s of countedStudents(students)) {
     const p = entryPct(a, map.get(key(a.id, s.id)));
     if (p === "ABS") absent++;
     else if (typeof p === "number") vals.push(p);
@@ -269,7 +273,7 @@ export function bestImprovement(assessments: Assessment[], students: Student[], 
   const prev = cqs[cqs.length - 2], last = cqs[cqs.length - 1];
   if (!prev || !last) return { prev: null, last: null, rows: [] as { studentId: string; from: number; to: number; delta: number }[] };
   const rows: { studentId: string; from: number; to: number; delta: number }[] = [];
-  for (const s of students) {
+  for (const s of countedStudents(students)) {
     const a = entryPct(prev, map.get(key(prev.id, s.id)));
     const b = entryPct(last, map.get(key(last.id, s.id)));
     if (typeof a === "number" && typeof b === "number") rows.push({ studentId: s.id, from: a, to: b, delta: b - a });
@@ -316,6 +320,7 @@ export function requizItems(assessments: Assessment[], students: Student[], map:
 
 export function requizAddress(studentNumber: string): string | null {
   const number = studentNumber.trim();
+  if (number.toLowerCase() === "math") return "math@hlc.edu.hk";
   if (!/^(?:HLC\d+|\d+)$/i.test(number)) return null;
   return `${number}@hlc.edu.hk`;
 }
@@ -383,6 +388,7 @@ export function requizSelectionCovered(
 }
 
 const STUDENT_LOCAL = /^(?:hlc\d+|\d+)$/;
+const PRACTICE_STUDENT_EMAIL = "math@hlc.edu.hk";
 
 export type SchoolEmail =
   | { kind: "teacher"; email: string }
@@ -398,6 +404,7 @@ export function parseSchoolEmail(email: string | null | undefined): SchoolEmail 
   const domain = e.slice(at + 1);
   if (domain !== SCHOOL_DOMAIN) return { kind: "none" };
   if ((TEACHER_EMAILS as readonly string[]).includes(e)) return { kind: "teacher", email: e };
+  if (e === PRACTICE_STUDENT_EMAIL) return { kind: "student", email: e, studentNumber: "math" };
   if (!STUDENT_LOCAL.test(local)) return { kind: "none" };
   return { kind: "student", email: e, studentNumber: local };
 }
@@ -410,6 +417,7 @@ export function identityFromEmail(email: string | null | undefined) {
 
 export function schoolEmailForStudent(studentNumber: string): string | null {
   const number = studentNumber.trim().toLowerCase();
+  if (number === "math") return PRACTICE_STUDENT_EMAIL;
   if (!STUDENT_LOCAL.test(number)) return null;
   return `${number}@${SCHOOL_DOMAIN}`;
 }

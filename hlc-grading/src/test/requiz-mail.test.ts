@@ -150,6 +150,18 @@ describe("teacher re-quiz mail", () => {
     expect(calls.filter((call) => call.url.includes("messages/send"))).toHaveLength(2);
   });
 
+  it("can address the practice student without asking that account to send mail", async () => {
+    const { fetcher, calls } = mockFetch((url) => url.includes("tokeninfo")
+      ? { status: 200, body: grant }
+      : { status: 200, body: { id: "msg" } });
+    const result = await deliverRequizMail([message("math@hlc.edu.hk", ["SQ1a"])], token, fetcher);
+    expect(result).toEqual({ ok: true, needsConsent: false, sent: 1 });
+    const sent = calls.find((call) => call.url.includes("messages/send"));
+    expect(JSON.stringify(studentSignInOptions("https://hlc-grading.vercel.app"))).not.toContain("gmail.send");
+    const refused = await deliverRequizMail([message("office@hlc.edu.hk")], token, fetcher);
+    expect(refused).toMatchObject({ ok: false, sent: 0, blocked: "Only selected student addresses can be emailed." });
+  });
+
   it("remembers the confirmed rows until Google returns", () => {
     clearConfirmedPairs();
     expect(readConfirmedPairs()).toBeNull();

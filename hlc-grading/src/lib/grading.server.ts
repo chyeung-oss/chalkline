@@ -10,7 +10,7 @@ type Client = SupabaseClient<Database>;
 export async function loadClass(db: Client, classId: string) {
   const [c, st, as] = await Promise.all([
     db.from("classes").select("id,name,term,paper2").eq("id", classId).maybeSingle(),
-    db.from("students").select("id,student_number,class_label,class_number,name").eq("class_id", classId).order("class_number"),
+    db.from("students").select("id,student_number,class_label,class_number,name,practice").eq("class_id", classId).order("class_number"),
     db.from("assessments").select("id,kind,title,total,position,given_on,correction_due").eq("class_id", classId).order("given_on", { ascending: true, nullsFirst: false }).order("position"),
   ]);
   if (c.error || st.error || as.error) throw new Error("Could not load class data");
@@ -24,6 +24,7 @@ export async function loadClass(db: Client, classId: string) {
     class_label: s.class_label ?? "",
     class_number: s.class_number ?? 0,
     name: s.name,
+    practice: s.practice,
   }));
   const ids = assessments.map((a) => a.id);
   const scores: Score[] = [];

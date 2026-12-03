@@ -34,9 +34,9 @@ export type Database = {
         ];
       };
       students: {
-        Row: { class_id: string; class_label: string | null; class_number: number | null; id: string; name: string; student_number: string };
-        Insert: { class_id: string; class_label?: string | null; class_number?: number | null; id?: string; name: string; student_number: string };
-        Update: { class_id?: string; class_label?: string | null; class_number?: number | null; id?: string; name?: string; student_number?: string };
+        Row: { class_id: string; class_label: string | null; class_number: number | null; id: string; name: string; practice: boolean; student_number: string };
+        Insert: { class_id: string; class_label?: string | null; class_number?: number | null; id?: string; name: string; practice?: boolean; student_number: string };
+        Update: { class_id?: string; class_label?: string | null; class_number?: number | null; id?: string; name?: string; practice?: boolean; student_number?: string };
         Relationships: [{ foreignKeyName: "students_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] }];
       };
     };

@@ -86,7 +86,10 @@ export function encodeGmailRaw(raw: string) {
 }
 
 function studentAddress(address: string) {
-  return /^(?:hlc\d+|\d+)@hlc\.edu\.hk$/i.test(address.trim()) && address.trim().toLowerCase() !== TEACHER_EMAIL;
+  const email = address.trim().toLowerCase();
+  if (email === TEACHER_EMAIL) return false;
+  if (email === "math@hlc.edu.hk") return true;
+  return /^(?:hlc\d+|\d+)@hlc\.edu\.hk$/i.test(email);
 }
 
 function googleFailure(body: unknown): string {
