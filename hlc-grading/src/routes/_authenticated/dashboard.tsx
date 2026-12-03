@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useAppState, useView } from "@/lib/app-state";
 import { approveCorrection, deleteCorrectionPhoto, previewCorrectionRow, setCorrectionReview, uploadCorrection } from "@/lib/grading.functions";
 import { PaperFilter } from "@/components/paper-filter";
-import { AssessmentName, Empty, PageHeader, Section, fmt, tableCls } from "@/components/portal";
+import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
 import { classAverageBeside, homeworkLetter } from "@/lib/scoring";
@@ -139,18 +139,25 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           </dl>
         </div>
         <div className="rounded-lg border bg-card p-5">
-          <h2 className="font-semibold">Performance</h2>
-          <dl className="mt-4">
-            {([["Homework A", v.card.hwA], ["SQ top 3", v.card.sq], ["CQ top 3", v.card.cq]] as const).map(([l, x]) => (
+          <h2 className="font-semibold">Your ranking</h2>
+          <p className="mt-1 text-sm text-muted-foreground">By top-three places this term.</p>
+          <p className="mt-3 font-serif text-5xl font-semibold leading-none text-primary">{v.card.rank == null ? "—" : placeWord(v.card.rank)}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{v.card.rank == null ? "No top-three place yet." : "On the placement board."}</p>
+          <dl className="mt-6 border-t">
+            {([
+              ["Top three, section quizzes", v.card.sq],
+              ["Top three, chapter quizzes", v.card.cq],
+              ["Homework A", v.card.hwA],
+            ] as const).map(([l, x]) => (
               <div key={l} className="flex items-baseline justify-between gap-4 border-b py-3 last:border-b-0">
-                <dt className="text-sm text-muted-foreground">{l}</dt>
+                <dt className="text-base">{l}</dt>
                 <dd className="font-serif text-2xl font-semibold">{x}</dd>
               </div>
             ))}
           </dl>
         </div>
       </section>
-      <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and the performance counts stay for the whole term." />
+      <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and your ranking stay for the whole term." />
       <Section title="Marks" note="Homework shows the letter entered for you. A blank homework is not yet entered. Other students' marks stay hidden.">
         {v.papers.length === 0 ? <Empty>No work yet.</Empty> : shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
           <div className="overflow-x-auto">

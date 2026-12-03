@@ -55,10 +55,16 @@ export function Mark({ v, total }: { v: number | "ABS" | null; total?: number | 
   );
 }
 
+export function placeWord(rank: number) {
+  const teen = rank % 100;
+  const suffix = teen >= 11 && teen <= 13 ? "th" : (["th", "st", "nd", "rd"][rank % 10] ?? "th");
+  return `${rank}${suffix}`;
+}
+
 export function RankBadge({ rank }: { rank: number }) {
   return (
-    <span className={cn("inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold",
-      rank === 1 ? "bg-gold text-foreground" : "bg-secondary text-secondary-foreground")}>{rank}</span>
+    <span className={cn("inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+      rank === 1 ? "bg-gold text-foreground" : "bg-accent text-accent-foreground")}>{rank}</span>
   );
 }
 

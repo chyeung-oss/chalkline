@@ -53,12 +53,12 @@ export function PaperFilter({
             <Chip pressed={focus === "all"} onClick={() => onFocus("all")}>All marks</Chip>
             <Chip pressed={focus === "below-mean"} onClick={() => onFocus("below-mean")}>Below the class mean</Chip>
             <Chip pressed={focus === "failed"} onClick={() => onFocus("failed")}>Failed, under 50%</Chip>
-            <Chip pressed={focus === "top3"} onClick={() => onFocus("top3")}>Top 3</Chip>
+            <Chip pressed={focus === "top3"} onClick={() => onFocus("top3")}>Top three</Chip>
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
             {focus === "below-mean" && "Your percentage is under the class average. Absent work stays hidden."}
             {focus === "failed" && "Under 50%. Absent work stays hidden."}
-            {focus === "top3" && "Quizzes where you placed in the top 3. A place needs at least 50%."}
+            {focus === "top3" && "Quizzes where you placed in the top three. A place needs at least 50%."}
             {focus === "all" && "Choose Homework to see only your letters. Absent homework stays ABS, and a blank stays not yet entered."}
           </p>
         </div>
