@@ -39,7 +39,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
     <div className="page-open space-y-6">
       <PageHeader title="Dashboard" subtitle={`${v.cls.name} ${v.cls.term}. Absence and the continuous mark. Choose a student above to open that student's own dashboard.`} />
       <CorrectionExcuses v={v} />
-      <Section title="HES detention (留堂)" note="A deadline with no photo, a blank photo, the unmarked original, or a photo that does not correct the marked mistakes.">
+      <Section title="HES detention" note="A deadline with no photo, a blank photo, the unmarked original, or a photo that does not correct the marked mistakes.">
         {v.hes.length === 0 ? <Empty>No student is on the HES list.</Empty> : (
           <div className="overflow-x-auto">
             <table className={tableCls}>

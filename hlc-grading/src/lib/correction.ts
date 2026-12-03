@@ -89,10 +89,10 @@ export function combinePages(pages: readonly PhotoCheck[]): PhotoCheck | null {
 }
 
 export function hesTeacherLine(reason: HesReason): string {
-  if (reason === "no-upload") return "The deadline passed with no correction photo. This student will be put in HES detention (留堂).";
-  if (reason === "blank") return "The correction photo is blank. This student will be put in HES detention (留堂).";
-  if (reason === "unmarked") return "The photo is the unmarked original paper. This student will be put in HES detention (留堂).";
-  return "The photo does not correct the marked mistakes on the original paper. This student will be put in HES detention (留堂).";
+  if (reason === "no-upload") return "The deadline passed with no correction photo. This student will be put in HES detention.";
+  if (reason === "blank") return "The correction photo is blank. This student will be put in HES detention.";
+  if (reason === "unmarked") return "The photo is the unmarked original paper. This student will be put in HES detention.";
+  return "The photo does not correct the marked mistakes on the original paper. This student will be put in HES detention.";
 }
 
 function colour(r: number, g: number, b: number) {
