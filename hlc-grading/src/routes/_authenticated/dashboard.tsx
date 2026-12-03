@@ -10,7 +10,7 @@ import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
-import { classAverageBeside } from "@/lib/scoring";
+import { classAverageBeside, homeworkLetter } from "@/lib/scoring";
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -111,7 +111,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
   const shown = visiblePapers(v.papers.map((paper) => ({ ...paper, group: paperGroup(paper.kind), top3: topIds.has(paper.id) })), selected, focus);
   const mark = (p: StudentView["papers"][number]) => {
     if (p.absent) return "ABS";
-    if (p.kind === "HW") return p.grade ?? "—";
+    if (p.kind === "HW") return homeworkLetter(p.grade, p.absent);
     return p.score == null ? "—" : String(p.score);
   };
   return (
@@ -153,7 +153,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
         </div>
       </section>
       <PaperFilter selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and the performance counts stay for the whole term." />
-      <Section title="Marks" note="Homework, quizzes and papers, oldest first. The class average sits beside your score. Other students' marks stay hidden.">
+      <Section title="Marks" note="Homework shows the letter entered for you. A blank homework is not yet entered. Other students' marks stay hidden.">
         {v.papers.length === 0 ? <Empty>No work yet.</Empty> : shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
           <div className="overflow-x-auto">
             <table className={tableCls}>
@@ -163,7 +163,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
                   <tr key={p.id}>
                     <td className="text-muted-foreground">{formatDate(p.givenOn)}</td>
                     <td><AssessmentName name={p.title} kind={p.kind} /></td>
-                    <td className="text-right font-medium">{mark(p)}</td>
+                    <td className="text-right font-medium whitespace-nowrap">{mark(p)}</td>
                     <td className="text-right text-muted-foreground">{classAverageBeside(p.kind, p.total, p.average) ?? "—"}</td>
                     <td className="text-right text-muted-foreground">{p.total == null ? "—" : p.total}</td>
                   </tr>

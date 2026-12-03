@@ -126,6 +126,12 @@ export function displayMark(value: number): string {
   return value.toFixed(1);
 }
 
+/** The letter entered for this student's homework. Blank means it has not been entered. */
+export function homeworkLetter(grade: string | null | undefined, absent: boolean): string {
+  if (absent) return "ABS";
+  return isGrade(grade) ? grade : "not yet entered";
+}
+
 /** Label beside a student's own score. The mean stays the class percentage already calculated for the paper. */
 export function classAverageBeside(kind: Kind, total: number | null, meanPercent: number | null): string | null {
   if (meanPercent == null) return null;

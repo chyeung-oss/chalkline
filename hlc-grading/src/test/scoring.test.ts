@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -226,6 +226,12 @@ describe("scoring rules", () => {
     expect(rosterRowMatchesSession("HLC230009", "hlc230009@gmail.com")).toBe(false);
     expect(rosterRowMatchesSession("chan", "chan@hlc.edu.hk")).toBe(false);
     expect(rosterRowMatchesSession("math", "math@hlc.edu.hk")).toBe(true);
+  });
+  it("homework on the student screen is the entered letter", () => {
+    for (const letter of GRADES) expect(homeworkLetter(letter, false)).toBe(letter);
+    expect(homeworkLetter("A-", true)).toBe("ABS");
+    expect(homeworkLetter(null, false)).toBe("not yet entered");
+    expect(homeworkLetter("", false)).toBe("not yet entered");
   });
   it("a practice student stays out of the class average", () => {
     const paper: Assessment = { id: "p", kind: "SQ", title: "SQ1a", total: 10, position: 1 };
