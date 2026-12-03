@@ -5,13 +5,14 @@ import { useServerFn } from "@tanstack/react-start";
 import { Award } from "lucide-react";
 import { toast } from "sonner";
 import { useAppState, useView } from "@/lib/app-state";
-import { uploadCorrection } from "@/lib/grading.functions";
+import { openCorrectionPhoto, uploadCorrection } from "@/lib/grading.functions";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
 import { classAverageBeside } from "@/lib/scoring";
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -56,6 +57,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
           </div>
         )}
       </Section>
+      <CorrectionPhotos photos={v.correctionPhotos} />
       <Section title="Absence and continuous mark" note="A paper not entered yet is not an absence. Under half the continuous-assessment marks, the absence is red and the continuous mark is Absent.">
         {v.absence.length === 0 ? <Empty>No students yet.</Empty> : !quizzes && v.absence.every((row) => row.continuous.counted === 0) ? <Empty>No continuous assessment yet.</Empty> : (
           <div className="overflow-x-auto">
@@ -243,6 +245,45 @@ function Corrections({ papers }: { papers: StudentView["corrections"] }) {
             </li>
           ))}
         </ul>
+      )}
+    </Section>
+  );
+}
+
+function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] }) {
+  const send = useServerFn(openCorrectionPhoto);
+  const open = useMutation({
+    mutationFn: (input: { assessmentId: string; studentId: string }) => send({ data: input }),
+    onSuccess: (photo) => {
+      const binary = atob(photo.image);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: photo.mime }));
+      window.open(url, "_blank", "noopener");
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not open the photo"),
+  });
+  return (
+    <Section title="Correction photos" note="Each uploaded photo is kept. Open it here. Students do not see this list.">
+      {photos.length === 0 ? <Empty>No correction photos yet.</Empty> : (
+        <div className="overflow-x-auto">
+          <table className={tableCls}>
+            <thead><tr><th className="w-16">No.</th><th>Name</th><th>Paper</th><th className="w-40">Uploaded</th><th className="w-28"></th></tr></thead>
+            <tbody>
+              {photos.map((photo) => (
+                <tr key={`${photo.assessmentId}:${photo.studentId}`}>
+                  <td className="text-muted-foreground">{photo.classNumber}</td>
+                  <td className="font-medium">{photo.name}</td>
+                  <td>{photo.title}</td>
+                  <td className="text-muted-foreground">{new Date(photo.uploadedAt).toLocaleString("en-GB", { timeZone: "Asia/Hong_Kong", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</td>
+                  <td className="text-right">
+                    <Button type="button" variant="outline" size="sm" disabled={open.isPending} onClick={() => open.mutate({ assessmentId: photo.assessmentId, studentId: photo.studentId })}>Open</Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Section>
   );

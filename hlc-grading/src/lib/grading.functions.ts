@@ -107,6 +107,26 @@ export const addAssessment = createServerFn({ method: "POST" })
     return { id: r.data.id };
   });
 
+export const deleteAssessment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ assessmentId: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const db = context.supabase;
+    const paper = await db.from("assessments").select("id,title").eq("id", data.assessmentId).maybeSingle();
+    if (paper.error || !paper.data) throw new Error("Could not find that paper.");
+    const photos = await db.from("corrections").select("storage_path").eq("assessment_id", data.assessmentId);
+    if (photos.error) throw new Error("Could not find the correction photos.");
+    const paths = (photos.data ?? []).map((row) => row.storage_path);
+    if (paths.length) {
+      const removed = await db.storage.from("corrections").remove(paths);
+      if (removed.error) throw new Error("Could not remove the correction photos.");
+    }
+    const gone = await db.from("assessments").delete().eq("id", data.assessmentId);
+    if (gone.error) throw new Error("Could not delete the paper.");
+    return { ok: true as const, title: paper.data.title };
+  });
+
 export const createClass = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ name: z.string().trim().min(1).max(20), term: z.enum(["T1", "T2"]), roster: z.string().max(50000), paper2: z.boolean() }).parse(d))
@@ -249,6 +269,42 @@ async function hesForClass(db: Db, loaded: Loaded) {
   return rows.sort((a, b) => a.classNumber - b.classNumber || a.title.localeCompare(b.title));
 }
 
+async function savedCorrectionPhotos(db: Db, loaded: Loaded) {
+  const ids = loaded.assessments.map((paper) => paper.id);
+  if (!ids.length) return [];
+  const rows = await db.from("corrections").select("assessment_id,student_id,uploaded_at").in("assessment_id", ids);
+  if (rows.error) throw new Error("Could not load correction photos");
+  const papers = new Map(loaded.assessments.map((paper) => [paper.id, paper]));
+  const students = new Map(loaded.students.map((student) => [student.id, student]));
+  return (rows.data ?? []).flatMap((row) => {
+    const paper = papers.get(row.assessment_id);
+    const student = students.get(row.student_id);
+    if (!paper || !student) return [];
+    return [{
+      assessmentId: paper.id,
+      title: paper.title,
+      studentId: student.id,
+      name: student.name,
+      classNumber: student.class_number,
+      uploadedAt: row.uploaded_at,
+    }];
+  }).sort((a, b) => a.classNumber - b.classNumber || a.title.localeCompare(b.title));
+}
+
+export const openCorrectionPhoto = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ assessmentId: z.string().uuid(), studentId: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const row = await context.supabase.from("corrections").select("storage_path").eq("assessment_id", data.assessmentId).eq("student_id", data.studentId).maybeSingle();
+    if (row.error || !row.data) throw new Error("No correction photo is saved for that student.");
+    const file = await context.supabase.storage.from("corrections").download(row.data.storage_path);
+    if (file.error || !file.data) throw new Error("Could not open the correction photo.");
+    const bytes = new Uint8Array(await file.data.arrayBuffer());
+    const mime = bytes[0] === 0x89 && bytes[1] === 0x50 ? "image/png" : "image/jpeg";
+    return { mime, image: Buffer.from(bytes).toString("base64") };
+  });
+
 export const uploadCorrection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
@@ -309,7 +365,7 @@ export const getView = createServerFn({ method: "GET" })
       if (!data.classId) return { role: "empty" as const };
       const d = await loadClass(context.supabase, data.classId);
       if (!d) throw new Error("Class not found");
-      return { ...buildTeacherView(d), hes: await hesForClass(context.supabase, d) };
+      return { ...buildTeacherView(d), hes: await hesForClass(context.supabase, d), correctionPhotos: await savedCorrectionPhotos(context.supabase, d) };
     }
     const number = id.studentNumber ?? "";
     if (id.role !== "student" || !number) return { role: "none" as const, studentNumber: number };

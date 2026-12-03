@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Plus, Save } from "lucide-react";
-import { addAssessment, getEntrySheet, saveScores } from "@/lib/grading.functions";
+import { addAssessment, deleteAssessment, getEntrySheet, saveScores } from "@/lib/grading.functions";
 import { useAppState } from "@/lib/app-state";
 import { findStudentIndex } from "@/lib/find-student";
 import { displayMark, GRADES, KINDS, KIND_LABEL, isGrade, type Kind } from "@/lib/scoring";
@@ -39,6 +39,7 @@ function EntryPage() {
   const sheetFn = useServerFn(getEntrySheet);
   const saveFn = useServerFn(saveScores);
   const addFn = useServerFn(addAssessment);
+  const deleteFn = useServerFn(deleteAssessment);
   const sheet = useQuery({ queryKey: ["sheet", classId], queryFn: () => sheetFn({ data: { classId: classId! } }), enabled: !!classId });
   const [assessmentId, setAssessmentId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -51,6 +52,7 @@ function EntryPage() {
   const [newDate, setNewDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Hong_Kong" }));
   const [newKind, setNewKind] = useState<Kind>("CQ");
   const [findQuery, setFindQuery] = useState("");
+  const [deleteName, setDeleteName] = useState("");
   const [findMiss, setFindMiss] = useState("");
   const refs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -77,6 +79,7 @@ function EntryPage() {
     setNameDraft(current.title);
     setDateDraft(current.givenOn ?? "");
     setDueDraft(current.correctionDue ?? "");
+    setDeleteName("");
     setDirty(false);
   }, [current?.id, sheet.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -115,6 +118,18 @@ function EntryPage() {
       toast.success("Assessment added");
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not add assessment"),
+  });
+  const remove = useMutation({
+    mutationFn: () => deleteFn({ data: { assessmentId: current!.id } }),
+    onSuccess: async (result) => {
+      setAssessmentId(null);
+      setDeleteName("");
+      setDirty(false);
+      await qc.invalidateQueries({ queryKey: ["sheet", classId] });
+      await qc.invalidateQueries({ queryKey: ["view"] });
+      toast.success(`Deleted ${result.title}`);
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not delete the paper"),
   });
 
   if (!classId) return <><PageHeader title="Data Entry" subtitle="Next step: create the class, then come back here to enter marks." /><Empty>No class yet. <Link to="/classes/new" className="font-medium text-primary underline">Add a class</Link> to start.</Empty></>;
@@ -248,6 +263,15 @@ function EntryPage() {
                 </table>
               </div>
               <datalist id="grades">{GRADES.map((g) => <option key={g} value={g} />)}</datalist>
+              <details className="border-t px-4 py-3 text-sm text-muted-foreground">
+                <summary className="cursor-pointer select-none">Delete this paper</summary>
+                <div className="mt-3 max-w-md space-y-2">
+                  <p>This removes {current.title} and its scores. Students stay on the class. Type the paper name to confirm.</p>
+                  <Label htmlFor="delete-name" className="text-xs">Paper name</Label>
+                  <Input id="delete-name" value={deleteName} autoComplete="off" onChange={(e) => setDeleteName(e.target.value)} placeholder={current.title} />
+                  <Button type="button" variant="destructive" size="sm" disabled={remove.isPending || deleteName.trim() !== current.title} onClick={() => remove.mutate()}>Delete paper</Button>
+                </div>
+              </details>
             </>
           )}
         </div>
