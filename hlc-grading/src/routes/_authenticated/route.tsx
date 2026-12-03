@@ -1,4 +1,5 @@
-import { createFileRoute, getRouteApi, Link, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
+import { FadingOutlet } from "@/components/page-change";
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -87,7 +88,7 @@ function Shell() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur" style={{ viewTransitionName: "site-header" }}>
         <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-6 py-2">
           <Link to="/" className="inline-flex min-h-11 shrink-0 items-center font-serif text-lg font-semibold text-primary">HLC Grading</Link>
           <nav className="flex flex-wrap items-center gap-1">
@@ -124,7 +125,7 @@ function Shell() {
           </div>
         )}
       </header>
-      <main className="mx-auto max-w-7xl px-6 py-8"><Outlet /></main>
+      <main className="mx-auto max-w-7xl px-6 py-8"><FadingOutlet /></main>
     </div>
   );
 }

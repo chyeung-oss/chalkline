@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { startTransition, useState, ViewTransition } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -21,12 +21,13 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 function DashboardPage() {
   const q = useView();
-  if (q.isPending) return <><PageHeader title="Dashboard" /><Empty>Loading…</Empty></>;
-  if (q.isError) return <><PageHeader title="Dashboard" /><Empty>Could not load the dashboard. Please refresh.</Empty></>;
-  const v = q.data;
-  if (v.role === "teacher") return <TeacherDashboard v={v} />;
-  if (v.role === "student") return <PersonalDashboard v={v} />;
-  return <><PageHeader title="Dashboard" /><NonDataState v={v} /></>;
+  let body;
+  if (q.isPending) body = <><PageHeader title="Dashboard" /><Empty>Loading…</Empty></>;
+  else if (q.isError) body = <><PageHeader title="Dashboard" /><Empty>Could not load the dashboard. Please refresh.</Empty></>;
+  else if (q.data.role === "teacher") body = <TeacherDashboard v={q.data} />;
+  else if (q.data.role === "student") body = <PersonalDashboard v={q.data} />;
+  else body = <><PageHeader title="Dashboard" /><NonDataState v={q.data} /></>;
+  return body;
 }
 
 const label = (c: { name: string; term: string }) => `${c.name} ${c.term}`;
@@ -106,6 +107,8 @@ function formatDate(iso: string | null) {
 function PersonalDashboard({ v }: { v: StudentView }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [focus, setFocus] = useState<MarkFocus>("all");
+  const choosePapers = (ids: string[]) => startTransition(() => setSelected(ids));
+  const chooseMarks = (next: MarkFocus) => startTransition(() => setFocus(next));
   const topIds = new Set([...v.sq, ...v.cq].filter((quiz) => quiz.top3.some((place) => place.isMe)).map((quiz) => quiz.id));
   const shown = visiblePapers(v.papers.map((paper) => ({ ...paper, group: paperGroup(paper.kind), top3: topIds.has(paper.id) })), selected, focus);
   const mark = (p: StudentView["papers"][number]) => {
@@ -157,7 +160,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           </dl>
         </div>
       </section>
-      <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and your ranking stay for the whole term." />
+      <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={choosePapers} focus={focus} onFocus={chooseMarks} hint="The report card mark and your ranking stay for the whole term." />
       <Section title="Marks" note="Homework shows the letter entered for you. A blank homework is not yet entered. Other students' marks stay hidden.">
         {v.papers.length === 0 ? <Empty>No work yet.</Empty> : shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
           <div className="overflow-x-auto">
@@ -165,25 +168,31 @@ function PersonalDashboard({ v }: { v: StudentView }) {
               <thead><tr><th className="w-32">Date</th><th>Work</th><th className="w-28 text-right">Score</th><th className="w-36 text-right">Class average</th><th className="w-28 text-right">Total</th></tr></thead>
               <tbody>
                 {shown.map((p) => (
-                  <tr key={p.id}>
+                  <ViewTransition key={p.id}>
+                  <tr>
                     <td className="text-muted-foreground">{formatDate(p.givenOn)}</td>
                     <td><AssessmentName name={p.title} kind={p.kind} /></td>
                     <td className="text-right font-medium whitespace-nowrap">{mark(p)}</td>
                     <td className="text-right text-muted-foreground">{classAverageBeside(p.kind, p.total, p.average) ?? "—"}</td>
                     <td className="text-right text-muted-foreground">{p.total == null ? "—" : p.total}</td>
                   </tr>
+                  </ViewTransition>
                 ))}
               </tbody>
             </table>
           </div>
         )}
       </Section>
-      <Corrections papers={v.corrections} />
-      <Section title="Across the term" note="Oldest first. Your percentage and the class average. Other students' scores stay hidden.">
-        {shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
-          <ScoreTimeline points={shown.map((p) => ({ id: p.id, label: p.givenOn ? `${formatDate(p.givenOn).replace(/ \d{4}$/, "")} ${p.title}` : p.title, mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
-        )}
-      </Section>
+      <ViewTransition update="auto" default="none">
+        <div className="space-y-6">
+          <Corrections papers={v.corrections} />
+          <Section title="Across the term" note="Oldest first. Your percentage and the class average. Other students' scores stay hidden.">
+            {shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
+              <ScoreTimeline points={shown.map((p) => ({ id: p.id, label: p.givenOn ? `${formatDate(p.givenOn).replace(/ \d{4}$/, "")} ${p.title}` : p.title, mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
+            )}
+          </Section>
+        </div>
+      </ViewTransition>
     </div>
   );
 }

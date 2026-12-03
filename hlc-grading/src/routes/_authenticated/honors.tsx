@@ -111,12 +111,13 @@ const EXAM: Kind[] = ["TERM", "MOCK", "FINAL1", "FINAL2"];
 
 function HonorsPage() {
   const q = useView();
-  if (q.isPending) return <><PageHeader title="Honors" /><Empty>Loading…</Empty></>;
-  if (q.isError) return <><PageHeader title="Honors" /><Empty>Could not load honors. Please refresh.</Empty></>;
-  const v = q.data;
-  if (v.role === "teacher") return <TeacherHonors v={v} />;
-  if (v.role === "student") return <StudentHonors v={v} />;
-  return <><PageHeader title="Honors" /><NonDataState v={v} /></>;
+  let body;
+  if (q.isPending) body = <><PageHeader title="Honors" /><Empty>Loading…</Empty></>;
+  else if (q.isError) body = <><PageHeader title="Honors" /><Empty>Could not load honors. Please refresh.</Empty></>;
+  else if (q.data.role === "teacher") body = <TeacherHonors v={q.data} />;
+  else if (q.data.role === "student") body = <StudentHonors v={q.data} />;
+  else body = <><PageHeader title="Honors" /><NonDataState v={q.data} /></>;
+  return body;
 }
 
 function TeacherHonors({ v }: { v: TeacherView }) {
