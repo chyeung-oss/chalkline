@@ -23,8 +23,12 @@ export const GRADE_VALUE: Record<Grade, number> = {
 };
 export const CA_WEIGHTS = { HW: 30, SQ: 20, CQ: 30, MOCK: 10, DAILY: 10 } as const;
 
-export interface Assessment { id: string; kind: Kind; title: string; total: number | null; position: number; givenOn?: string | null }
-export interface Student { id: string; student_number: string; class_label: string; class_number: number; name: string }
+export interface Assessment { id: string; kind: Kind; title: string; total: number | null; position: number; givenOn?: string | null; correctionDue?: string | null }
+export interface Student { id: string; student_number: string; class_label: string; class_number: number; name: string; practice?: boolean }
+
+function countedStudents(students: Student[]) {
+  return students.filter((student) => !student.practice);
+}
 export interface Score { assessment_id: string; student_id: string; grade: string | null; score: number | null; absent: boolean; requiz_done: boolean }
 
 export type ScoreMap = Map<string, Score>; // key `${assessmentId}:${studentId}`
@@ -37,6 +41,15 @@ export function buildScoreMap(scores: Score[]): ScoreMap {
 
 export function isGrade(g: string | null | undefined): g is Grade {
   return g != null && (GRADES as readonly string[]).includes(g);
+}
+
+export const SCORE_SHEET_WARNING = "A score is missing, or a score is above the total.";
+
+/** Blank is not entered. ABS is entered. A number may not be above the paper total. Homework letters are not scores. */
+export function scoreSheetWarning(kind: Kind, total: number | null, entries: readonly { score: number | null; absent: boolean }[]): string | null {
+  if (kind === "HW" || total == null || !(total > 0)) return null;
+  const problem = entries.some((entry) => (!entry.absent && entry.score == null) || (entry.score != null && entry.score > total));
+  return problem ? SCORE_SHEET_WARNING : null;
 }
 
 /** Percentage 0-100, "ABS", or null when blank. */
@@ -117,6 +130,33 @@ export interface Websams {
   components: Record<keyof typeof CA_WEIGHTS, number | null>;
 }
 
+/** Screen text only. Category averages, weights, earned, available, A1, A2, A3, and the report-card total stay exact until this. */
+export function displayMark(value: number): string {
+  return value.toFixed(1);
+}
+
+/** Oldest first. The change is the later percentage minus the earlier one, for papers stored as that kind. */
+export function recentQuizChange(papers: readonly { title: string; kind: Kind; pct: number | "ABS" | null }[], kind: "SQ" | "CQ"): { older: string; newer: string; change: number } | null {
+  const scored = papers.filter((paper): paper is { title: string; kind: Kind; pct: number } => paper.kind === kind && typeof paper.pct === "number");
+  const older = scored[scored.length - 2];
+  const newer = scored[scored.length - 1];
+  if (!older || !newer) return null;
+  return { older: older.title, newer: newer.title, change: newer.pct - older.pct };
+}
+
+/** The letter entered for this student's homework. Blank means it has not been entered. */
+export function homeworkLetter(grade: string | null | undefined, absent: boolean): string {
+  if (absent) return "ABS";
+  return isGrade(grade) ? grade : "not yet entered";
+}
+
+/** Label beside a student's own score. The mean stays the class percentage already calculated for the paper. */
+export function classAverageBeside(kind: Kind, total: number | null, meanPercent: number | null): string | null {
+  if (meanPercent == null) return null;
+  if (kind !== "HW" && total != null && total > 0) return displayMark((meanPercent / 100) * total);
+  return `${displayMark(meanPercent)}%`;
+}
+
 export function computeA2(
   components: Record<keyof typeof CA_WEIGHTS, number | null>,
   weights?: Partial<Record<keyof typeof CA_WEIGHTS, number>>,
@@ -188,7 +228,7 @@ export function top3(values: { studentId: string; pct: number }[]): Placement[] 
 
 export function assessmentTop3(a: Assessment, students: Student[], map: ScoreMap): Placement[] {
   const vals: { studentId: string; pct: number }[] = [];
-  for (const s of students) {
+  for (const s of countedStudents(students)) {
     const p = entryPct(a, map.get(key(a.id, s.id)));
     if (typeof p === "number") vals.push({ studentId: s.id, pct: p });
   }
@@ -216,7 +256,7 @@ export interface Stats { n: number; mean: number | null; sd: number | null; fail
 export function assessmentStats(a: Assessment, students: Student[], map: ScoreMap): Stats {
   const vals: number[] = [];
   let absent = 0;
-  for (const s of students) {
+  for (const s of countedStudents(students)) {
     const p = entryPct(a, map.get(key(a.id, s.id)));
     if (p === "ABS") absent++;
     else if (typeof p === "number") vals.push(p);
@@ -226,7 +266,15 @@ export function assessmentStats(a: Assessment, students: Student[], map: ScoreMa
   return { n: vals.length, mean, sd, fail: vals.filter((v) => v < 50).length, absent };
 }
 
-/** Rank students by total top-3 placements across section and chapter quizzes. */
+/** Honors ranking only. A chapter-quiz top-three place counts for 3 and a section-quiz place for 2, the same 30 to 20 ratio as the continuous mark. The report card itself is unchanged. */
+export const HONORS_CQ_WEIGHT = 3;
+export const HONORS_SQ_WEIGHT = 2;
+
+export function honorsWeight(cq: number, sq: number) {
+  return cq * HONORS_CQ_WEIGHT + sq * HONORS_SQ_WEIGHT;
+}
+
+/** Rank students by weighted top-three places. Chapter quizzes weigh more than section quizzes. A section place is every paper stored as SQ, and JFQ papers are stored as SQ. The title is not read. */
 export function leaderboard(assessments: Assessment[], students: Student[], map: ScoreMap) {
   const counts = new Map<string, { sq: number; cq: number }>();
   for (const s of students) counts.set(s.id, { sq: 0, cq: 0 });
@@ -238,13 +286,14 @@ export function leaderboard(assessments: Assessment[], students: Student[], map:
     }
   }
   const rows = [...counts.entries()]
-    .map(([studentId, c]) => ({ studentId, sq: c.sq, cq: c.cq, total: c.sq + c.cq }))
+    .map(([studentId, c]) => ({ studentId, sq: c.sq, cq: c.cq, total: c.sq + c.cq, weight: honorsWeight(c.cq, c.sq) }))
     .filter((r) => r.total > 0)
-    .sort((a, b) => b.total - a.total);
-  return rows.map((r) => ({ ...r, rank: 1 + rows.filter((o) => o.total > r.total).length }));
+    .sort((a, b) => b.weight - a.weight || b.cq - a.cq || a.studentId.localeCompare(b.studentId));
+  return rows.map((r) => ({ ...r, rank: 1 + rows.filter((o) => o.weight > r.weight).length }));
 }
 
-export function homeworkACount(assessments: Assessment[], studentId: string, map: ScoreMap): number {
+export function homeworkACount(assessments: Assessment[], studentId: string, map: ScoreMap, practice = false): number {
+  if (practice) return 0;
   return assessments.filter((a) => {
     const g = a.kind === "HW" ? map.get(key(a.id, studentId))?.grade : null;
     return g === "A" || g === "A-";
@@ -257,7 +306,7 @@ export function bestImprovement(assessments: Assessment[], students: Student[], 
   const prev = cqs[cqs.length - 2], last = cqs[cqs.length - 1];
   if (!prev || !last) return { prev: null, last: null, rows: [] as { studentId: string; from: number; to: number; delta: number }[] };
   const rows: { studentId: string; from: number; to: number; delta: number }[] = [];
-  for (const s of students) {
+  for (const s of countedStudents(students)) {
     const a = entryPct(prev, map.get(key(prev.id, s.id)));
     const b = entryPct(last, map.get(key(last.id, s.id)));
     if (typeof a === "number" && typeof b === "number") rows.push({ studentId: s.id, from: a, to: b, delta: b - a });
@@ -267,10 +316,31 @@ export function bestImprovement(assessments: Assessment[], students: Student[], 
 }
 
 export interface RequizItem { assessmentId: string; title: string; kind: Kind; studentId: string; pct: number | "ABS"; done: boolean }
+const NOT_REQUIZ = ["jfq", "post term test follow up quiz", "post exam follow up quiz"];
+
+/** JFQ and the post-test follow-up quizzes are not re-quiz papers. */
+export function isRequizPaper(title: string): boolean {
+  const name = title.trim().toLowerCase();
+  return !NOT_REQUIZ.some((phrase) => name.includes(phrase));
+}
+
+/** Form 1–6 from a class name such as S4A or S1M1. */
+export function formLevel(className: string): number | null {
+  const match = className.trim().toUpperCase().match(/^S([1-6])/);
+  return match ? Number(match[1]) : null;
+}
+
+/** S1 and S2 never show Paper 2. Any other class shows it only when it was created with Paper 2. */
+export function showsPaper2(className: string, paper2: boolean): boolean {
+  const level = formLevel(className);
+  if (level === 1 || level === 2) return false;
+  return paper2;
+}
+
 export function requizItems(assessments: Assessment[], students: Student[], map: ScoreMap): RequizItem[] {
   const out: RequizItem[] = [];
   for (const a of [...assessments].sort((x, y) => x.position - y.position)) {
-    if (a.kind !== "SQ" && a.kind !== "CQ") continue;
+    if ((a.kind !== "SQ" && a.kind !== "CQ") || !isRequizPaper(a.title)) continue;
     for (const s of students) {
       const sc = map.get(key(a.id, s.id));
       const p = entryPct(a, sc);
@@ -283,40 +353,187 @@ export function requizItems(assessments: Assessment[], students: Student[], map:
 
 export function requizAddress(studentNumber: string): string | null {
   const number = studentNumber.trim();
+  if (number.toLowerCase() === "math") return "math@hlc.edu.hk";
   if (!/^(?:HLC\d+|\d+)$/i.test(number)) return null;
   return `${number}@hlc.edu.hk`;
 }
 
-export function requizMessage(title: string) {
+export const REQUIZ_SUBJECT = "Re-quiz today after school";
+
+export function requizNameList(titles: string[]) {
+  const names = titles.map((title) => title.trim()).filter(Boolean);
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+export function requizMessage(name: string, titles: string[]) {
+  const student = name.replace(/[\r\n]+/g, " ").trim() || "student";
   return {
-    subject: `Re-quiz: ${title}`,
-    text: `Please come find your teacher for a re-quiz on ${title}.`,
+    subject: REQUIZ_SUBJECT,
+    text: `Dear ${student},\n\nPlease come find me after school for a re-quiz on ${requizNameList(titles)}.\n\nBest regards,\nMr. Yeung`,
   };
 }
 
-export const TEACHER_EMAIL = "chyeung@hlc.edu.hk";
-export function identityFromEmail(email: string | null | undefined) {
-  const e = (email ?? "").trim().toLowerCase();
-  if (e === TEACHER_EMAIL) return { role: "teacher" as const, studentNumber: null };
-  return { role: "student" as const, studentNumber: e.split("@")[0] ?? "" };
+export const SCHOOL_DOMAIN = "hlc.edu.hk";
+/** Addresses allowed to hold the teacher role. Signup cannot grant that role. */
+export const TEACHER_EMAILS = ["chyeung@hlc.edu.hk"] as const;
+export const TEACHER_EMAIL = TEACHER_EMAILS[0];
+
+/** One email per selected student. Several papers are named in that same letter. */
+export function requizOutbound(
+  pairs: { assessmentId: string; studentId: string }[],
+  items: RequizItem[],
+  students: { id: string; name: string; student_number: string }[],
+) {
+  const allowed = new Map(items.map((row) => [`${row.assessmentId}:${row.studentId}`, row]));
+  const seen = new Set<string>();
+  const groups = new Map<string, { to: string; name: string; titles: string[]; keys: string[] }>();
+  for (const pair of pairs) {
+    const key = `${pair.assessmentId}:${pair.studentId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const row = allowed.get(key);
+    const student = students.find((item) => item.id === pair.studentId);
+    const to = student ? requizAddress(student.student_number) : null;
+    if (!row || !student || !to || !isRequizPaper(row.title)) continue;
+    const group = groups.get(student.id) ?? { to, name: student.name, titles: [], keys: [] };
+    group.titles.push(row.title);
+    group.keys.push(key);
+    groups.set(student.id, group);
+  }
+  return [...groups.values()].map((group) => ({
+    to: group.to,
+    name: group.name,
+    titles: group.titles,
+    keys: group.keys,
+    from: TEACHER_EMAIL,
+    ...requizMessage(group.name, group.titles),
+  }));
 }
 
-/** Parse pasted roster lines: student number, class, class number, name (tab or comma separated). */
+export function requizSelectionCovered(
+  messages: { keys: string[] }[],
+  pairs: { assessmentId: string; studentId: string }[],
+) {
+  const want = [...new Set(pairs.map((pair) => `${pair.assessmentId}:${pair.studentId}`))];
+  const got = messages.flatMap((message) => message.keys);
+  return got.length === want.length && got.every((key) => want.includes(key));
+}
+
+const STUDENT_LOCAL = /^(?:hlc\d+|\d+)$/;
+const PRACTICE_STUDENT_EMAIL = "math@hlc.edu.hk";
+
+export type SchoolEmail =
+  | { kind: "teacher"; email: string }
+  | { kind: "student"; email: string; studentNumber: string }
+  | { kind: "none" };
+
+/** School-domain shape only. A teacher address is not a student, and other domains are nobody. */
+export function parseSchoolEmail(email: string | null | undefined): SchoolEmail {
+  const e = (email ?? "").trim().toLowerCase();
+  const at = e.indexOf("@");
+  if (at <= 0 || at !== e.lastIndexOf("@")) return { kind: "none" };
+  const local = e.slice(0, at);
+  const domain = e.slice(at + 1);
+  if (domain !== SCHOOL_DOMAIN) return { kind: "none" };
+  if ((TEACHER_EMAILS as readonly string[]).includes(e)) return { kind: "teacher", email: e };
+  if (e === PRACTICE_STUDENT_EMAIL) return { kind: "student", email: e, studentNumber: "math" };
+  if (!STUDENT_LOCAL.test(local)) return { kind: "none" };
+  return { kind: "student", email: e, studentNumber: local };
+}
+
+export function identityFromEmail(email: string | null | undefined) {
+  const parsed = parseSchoolEmail(email);
+  if (parsed.kind === "student") return { role: "student" as const, studentNumber: parsed.studentNumber };
+  return { role: "none" as const, studentNumber: null };
+}
+
+export function schoolEmailForStudent(studentNumber: string): string | null {
+  const number = studentNumber.trim().toLowerCase();
+  if (number === "math") return PRACTICE_STUDENT_EMAIL;
+  if (!STUDENT_LOCAL.test(number)) return null;
+  return `${number}@${SCHOOL_DOMAIN}`;
+}
+
+/** The signed-in address must be this roster row's own school address. */
+export function rosterRowMatchesSession(studentNumber: string, sessionEmail: string): boolean {
+  const school = schoolEmailForStudent(studentNumber);
+  return school != null && school === sessionEmail.trim().toLowerCase();
+}
+
+export function signedInWithGoogle(user: {
+  app_metadata?: object | null;
+  identities?: { provider?: string }[] | null;
+} | null | undefined): boolean {
+  const meta = user?.app_metadata;
+  if (meta && "provider" in meta && meta.provider === "google") return true;
+  if (meta && "providers" in meta && Array.isArray(meta.providers) && meta.providers.includes("google")) return true;
+  return (user?.identities ?? []).some((identity) => identity.provider === "google");
+}
+
+export function portalRole(
+  email: string | null | undefined,
+  auth: { appRole?: unknown; emailVerified?: unknown; google?: boolean },
+) {
+  const none = { role: "none" as const, studentNumber: null };
+  if (auth.emailVerified !== true) return none;
+  const parsed = parseSchoolEmail(email);
+  if (parsed.kind === "teacher") {
+    if (auth.appRole !== "teacher" && auth.google !== true) return none;
+    return { role: "teacher" as const, studentNumber: null };
+  }
+  if (parsed.kind === "student") return { role: "student" as const, studentNumber: parsed.studentNumber };
+  return none;
+}
+
+function roleClaim(meta: object | null | undefined): unknown {
+  if (!meta || !("role" in meta)) return undefined;
+  return meta.role;
+}
+
+export function portalRoleFromUser(user: {
+  email?: string | null;
+  email_confirmed_at?: string | null;
+  app_metadata?: object | null;
+  identities?: { provider?: string }[] | null;
+} | null | undefined) {
+  return portalRole(user?.email, {
+    appRole: roleClaim(user?.app_metadata),
+    emailVerified: Boolean(user?.email_confirmed_at),
+    google: signedInWithGoogle(user),
+  });
+}
+
+function rosterFields(line: string): { student_number: string; class_label: string; class_number: number; name: string } | null {
+  const trimmed = line.trim();
+  const spaced = trimmed.match(/^(\S+)\s+(\d*[A-Za-z][A-Za-z0-9]*?)(\d+)\s+(.+)$/);
+  if (spaced && !trimmed.includes("\t") && !trimmed.includes(",")) {
+    const classNumber = Number(spaced[3]);
+    if (!Number.isInteger(classNumber)) return null;
+    return { student_number: spaced[1]!, class_label: spaced[2]!, class_number: classNumber, name: spaced[4]!.trim() };
+  }
+  const parts = trimmed.split(/\t|,/).map((p) => p.trim());
+  const [num, cls, cno, ...rest] = parts;
+  const name = rest.join(" ").trim();
+  const n = Number(cno);
+  if (!num || !cls || !Number.isInteger(n) || !name) return null;
+  return { student_number: num, class_label: cls, class_number: n, name };
+}
+
+/** Parse pasted roster lines: student number, class, class number, name. */
 export function parseRoster(text: string) {
   const rows: { student_number: string; class_label: string; class_number: number; name: string }[] = [];
   const errors: string[] = [];
   text.split(/\r?\n/).forEach((line, i) => {
     if (!line.trim()) return;
-    const parts = line.split(/\t|,/).map((p) => p.trim());
-    const [num, cls, cno, ...rest] = parts;
-    const name = rest.join(" ").trim();
-    const n = Number(cno);
-    if (!num || !cls || !Number.isInteger(n) || !name) {
-      if (i === 0 && !/^\d/.test(num ?? "")) return; // header row
+    const row = rosterFields(line);
+    if (!row) {
+      if (i === 0 && !/^\d/.test(line.trim()) && !/^hlc/i.test(line.trim())) return;
       errors.push(`Line ${i + 1}: "${line.trim()}"`);
       return;
     }
-    rows.push({ student_number: num, class_label: cls, class_number: n, name });
+    rows.push(row);
   });
   return { rows, errors };
 }

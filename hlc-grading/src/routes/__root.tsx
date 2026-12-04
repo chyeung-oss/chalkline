@@ -41,7 +41,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "HLC Grading Portal" },
-      { name: "description", content: "Teacher and student grading portal: scores, WebSAMS marks, honors and re-quizzes." },
+      { name: "description", content: "Your marks are in, the ranking is set, and the top three are named." },
     ],
     links: [
       { rel: "stylesheet", href: appCss },

@@ -4,15 +4,15 @@ export type Database = {
   public: {
     Tables: {
       assessments: {
-        Row: { class_id: string; created_at: string; given_on: string | null; id: string; kind: string; position: number; title: string; total: number | null };
-        Insert: { class_id: string; created_at?: string; given_on?: string | null; id?: string; kind: string; position?: number; title: string; total?: number | null };
-        Update: { class_id?: string; created_at?: string; given_on?: string | null; id?: string; kind?: string; position?: number; title?: string; total?: number | null };
+        Row: { class_id: string; correction_due: string | null; created_at: string; given_on: string | null; id: string; kind: string; position: number; title: string; total: number | null };
+        Insert: { class_id: string; correction_due?: string | null; created_at?: string; given_on?: string | null; id?: string; kind: string; position?: number; title: string; total?: number | null };
+        Update: { class_id?: string; correction_due?: string | null; created_at?: string; given_on?: string | null; id?: string; kind?: string; position?: number; title?: string; total?: number | null };
         Relationships: [{ foreignKeyName: "assessments_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] }];
       };
       classes: {
-        Row: { created_at: string; id: string; name: string; term: string };
-        Insert: { created_at?: string; id?: string; name: string; term: string };
-        Update: { created_at?: string; id?: string; name?: string; term?: string };
+        Row: { created_at: string; id: string; name: string; paper2: boolean; term: string };
+        Insert: { created_at?: string; id?: string; name: string; paper2?: boolean; term: string };
+        Update: { created_at?: string; id?: string; name?: string; paper2?: boolean; term?: string };
         Relationships: [];
       };
       scores: {
@@ -24,10 +24,28 @@ export type Database = {
           { foreignKeyName: "scores_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
         ];
       };
+      correction_excuses: {
+        Row: { assessment_id: string; created_at: string; student_id: string };
+        Insert: { assessment_id: string; created_at?: string; student_id: string };
+        Update: { assessment_id?: string; created_at?: string; student_id?: string };
+        Relationships: [
+          { foreignKeyName: "correction_excuses_assessment_id_fkey"; columns: ["assessment_id"]; isOneToOne: false; referencedRelation: "assessments"; referencedColumns: ["id"] },
+          { foreignKeyName: "correction_excuses_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+        ];
+      };
+      corrections: {
+        Row: { approved: boolean; assessment_id: string; blank: boolean; has_green: boolean; mark: string | null; page: number; storage_path: string; student_id: string; uploaded_at: string; verdict: string | null };
+        Insert: { approved?: boolean; assessment_id: string; blank: boolean; has_green: boolean; mark?: string | null; page?: number; storage_path: string; student_id: string; uploaded_at?: string; verdict?: string | null };
+        Update: { approved?: boolean; assessment_id?: string; blank?: boolean; has_green?: boolean; mark?: string | null; page?: number; storage_path?: string; student_id?: string; uploaded_at?: string; verdict?: string | null };
+        Relationships: [
+          { foreignKeyName: "corrections_assessment_id_fkey"; columns: ["assessment_id"]; isOneToOne: false; referencedRelation: "assessments"; referencedColumns: ["id"] },
+          { foreignKeyName: "corrections_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+        ];
+      };
       students: {
-        Row: { class_id: string; class_label: string | null; class_number: number | null; id: string; name: string; student_number: string };
-        Insert: { class_id: string; class_label?: string | null; class_number?: number | null; id?: string; name: string; student_number: string };
-        Update: { class_id?: string; class_label?: string | null; class_number?: number | null; id?: string; name?: string; student_number?: string };
+        Row: { class_id: string; class_label: string | null; class_number: number | null; id: string; name: string; practice: boolean; student_number: string };
+        Insert: { class_id: string; class_label?: string | null; class_number?: number | null; id?: string; name: string; practice?: boolean; student_number: string };
+        Update: { class_id?: string; class_label?: string | null; class_number?: number | null; id?: string; name?: string; practice?: boolean; student_number?: string };
         Relationships: [{ foreignKeyName: "students_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] }];
       };
     };

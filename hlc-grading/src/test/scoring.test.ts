@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, identityFromEmail, GRADE_VALUE, homeworkACount, quizAbsence, requizAddress, requizMessage, buildScoreMap, type Assessment, type Score } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, recentQuizChange, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -20,6 +20,14 @@ describe("scoring rules", () => {
     expect(GRADE_VALUE["A-"]).toBe(90);
     expect(GRADE_VALUE["C+"]).toBe(50);
     expect(GRADE_VALUE.F).toBe(0);
+  });
+  it("refuses a missing score or a score above the total", () => {
+    expect(scoreSheetWarning("CQ", 100, [{ score: null, absent: false }])).toBe(SCORE_SHEET_WARNING);
+    expect(scoreSheetWarning("CQ", 100, [{ score: 101, absent: false }])).toBe(SCORE_SHEET_WARNING);
+    expect(SCORE_SHEET_WARNING).toBe("A score is missing, or a score is above the total.");
+    expect(scoreSheetWarning("CQ", 100, [{ score: 100, absent: false }])).toBeNull();
+    expect(scoreSheetWarning("CQ", 100, [{ score: null, absent: true }])).toBeNull();
+    expect(scoreSheetWarning("HW", null, [{ score: null, absent: false }])).toBeNull();
   });
   it("top 3 uses competition ranking with ties at the cutoff, and needs 50%", () => {
     const r = top3([
@@ -92,6 +100,32 @@ describe("scoring rules", () => {
     expect(mark.a2).toBeCloseTo((27.75 + 16.12 + 16.3 + 8.8) / 80 * 200);
     expect(mark.overall).toBeCloseTo(164 * 0.2 + (mark.a2 ?? 0) * 0.4);
   });
+  it("keeps Nadia's A2 exact and rounds only the displayed mark", () => {
+    const papers: Assessment[] = [
+      ["hw1", "HW", null], ["hw2", "HW", null], ["hw3", "HW", null], ["hw4", "HW", null],
+      ["sq1", "SQ", 14], ["jfq1", "SQ", 14], ["sq1b", "SQ", 19], ["jfq2", "SQ", 28], ["jfq3", "SQ", 12],
+      ["sq2a", "SQ", 31], ["jfq4", "SQ", 20], ["sq3a", "SQ", 48], ["sq3b", "SQ", 56], ["jfq5a", "SQ", 16],
+      ["jfq5b", "SQ", 18], ["sq4a", "SQ", 19], ["sq5a", "SQ", 13],
+      ["cq1", "CQ", 28], ["cq2", "CQ", 35], ["cq3", "CQ", 26], ["cq4", "CQ", 34], ["cq5", "CQ", 43],
+      ["daily", "DAILY", null], ["term", "TERM", 70], ["mock", "MOCK", null],
+    ].map(([id, kind, total], position) => ({ id: id as string, kind: kind as Assessment["kind"], title: id as string, total: total as number | null, position }));
+    const grade = (assessment_id: string, letter: string): Score => ({ assessment_id, student_id: "nadia", grade: letter, score: null, absent: false, requiz_done: false });
+    const score = (assessment_id: string, value: number | null, absent = false): Score => ({ assessment_id, student_id: "nadia", grade: null, score: value, absent, requiz_done: false });
+    const map = buildScoreMap([
+      grade("hw1", "C-"), grade("hw2", "C"), grade("hw3", "C-"), grade("hw4", "A-"),
+      score("sq1", 8), score("jfq1", 6), score("sq1b", 8), score("jfq2", 6), score("jfq3", 6),
+      score("sq2a", 18), score("jfq4", 20), score("sq3a", null, true), score("sq3b", 22.5),
+      score("jfq5a", 4), score("jfq5b", 6), score("sq4a", 8), score("sq5a", 1),
+      score("cq1", 5), score("cq2", 8), score("cq3", 9), score("cq4", 9), score("cq5", 17),
+      score("term", 31),
+    ]);
+    const mark = computeWebsams("nadia", papers, map);
+    expect(mark.a2).not.toBe(78.3);
+    expect(mark.components.SQ).not.toBe(43.3);
+    expect(displayMark(mark.a2 ?? 0)).toBe("78.3");
+    expect(displayMark(mark.a1 ?? 0)).toBe("88.6");
+    expect(displayMark(mark.overall ?? 0)).toBe("49.0");
+  });
   it("quiz absence counts an absence and ignores a blank score", () => {
     const as: Assessment[] = [
       { id: "sq1", kind: "SQ", title: "", total: 100, position: 1 },
@@ -119,19 +153,153 @@ describe("scoring rules", () => {
       { assessment_id: "h3", student_id: "s", grade: "B+", score: null, absent: false, requiz_done: false },
     ]);
     expect(homeworkACount(as, "s", map)).toBe(2);
+    expect(homeworkACount(as, "s", map, true)).toBe(0);
+  });
+  it("leaves JFQ and follow-up quizzes out of the re-quiz list", () => {
+    const titles = ["SQ1a", "JFQ 1 Factorization I", "Post Term Test Follow Up Quiz", "Chapter 3 post exam follow up quiz", "SQ2a"];
+    const as: Assessment[] = titles.map((title, i) => ({ id: `a${i}`, kind: "SQ", title, total: 10, position: i }));
+    const students: Student[] = [{ id: "s", student_number: "HLC230009", class_label: "4A", class_number: 1, name: "Nadia" }];
+    const map = buildScoreMap(as.map((a) => ({ assessment_id: a.id, student_id: "s", grade: null, score: 1, absent: false, requiz_done: false })));
+    expect(isRequizPaper("jfq")).toBe(false);
+    expect(requizItems(as, students, map).map((r) => r.title)).toEqual(["SQ1a", "SQ2a"]);
+    const items = requizItems(as, students, map);
+    const sent = requizOutbound([{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a1", studentId: "s" }], items, students);
+    expect(sent).toEqual([{
+      to: "HLC230009@hlc.edu.hk",
+      name: "Nadia",
+      titles: ["SQ1a"],
+      keys: ["a0:s"],
+      from: "chyeung@hlc.edu.hk",
+      subject: "Re-quiz today after school",
+      text: "Dear Nadia,\n\nPlease come find me after school for a re-quiz on SQ1a.\n\nBest regards,\nMr. Yeung",
+    }]);
+    expect(requizSelectionCovered(sent, [{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a1", studentId: "s" }])).toBe(false);
+    const both = requizOutbound([{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a4", studentId: "s" }], items, students);
+    expect(both).toHaveLength(1);
+    expect(both[0]?.titles).toEqual(["SQ1a", "SQ2a"]);
+    expect(both[0]?.text).toBe("Dear Nadia,\n\nPlease come find me after school for a re-quiz on SQ1a and SQ2a.\n\nBest regards,\nMr. Yeung");
+    expect(requizSelectionCovered(both, [{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a4", studentId: "s" }])).toBe(true);
+  });
+  it("keeps Paper 2 off S1 and S2, and off a class that declined it", () => {
+    expect(formLevel("S4A")).toBe(4);
+    expect(formLevel("s1m1")).toBe(1);
+    expect(showsPaper2("S1M1", true)).toBe(false);
+    expect(showsPaper2("S2C", true)).toBe(false);
+    expect(showsPaper2("S3A", true)).toBe(true);
+    expect(showsPaper2("S4A", false)).toBe(false);
+    expect(showsPaper2("S6B", true)).toBe(true);
+    expect(computeA3(80, null)).toBe(160);
+  });
+  it("reads the class roster example", () => {
+    expect(parseRoster("HLC123456 1A1 Chan Tai Man (Tom)")).toEqual({
+      rows: [{ student_number: "HLC123456", class_label: "1A", class_number: 1, name: "Chan Tai Man (Tom)" }],
+      errors: [],
+    });
+    expect(parseRoster("230101\t1M1\t1\tCHAN Tai Man").rows[0]).toMatchObject({ student_number: "230101", class_label: "1M1", class_number: 1 });
   });
   it("a re-quiz email uses the student number and names the quiz", () => {
     expect(requizAddress("230101")).toBe("230101@hlc.edu.hk");
     expect(requizAddress("HLC230009")).toBe("HLC230009@hlc.edu.hk");
     expect(requizAddress("chan")).toBeNull();
-    expect(requizMessage("Chapter 3 CQ")).toEqual({
-      subject: "Re-quiz: Chapter 3 CQ",
-      text: "Please come find your teacher for a re-quiz on Chapter 3 CQ.",
+    expect(requizAddress("math")).toBe("math@hlc.edu.hk");
+    expect(requizMessage("Math Test", ["Chapter 3 CQ"])).toEqual({
+      subject: "Re-quiz today after school",
+      text: "Dear Math Test,\n\nPlease come find me after school for a re-quiz on Chapter 3 CQ.\n\nBest regards,\nMr. Yeung",
     });
+    expect(requizMessage("Math Test", ["Chapter 1 CQ", "Chapter 2 CQ"]).text.startsWith("Dear Math Test,\n\n")).toBe(true);
+    expect(requizMessage("Math Test", ["Chapter 1 CQ", "Chapter 2 CQ", "SQ2a"]).text).toContain("Chapter 1 CQ, Chapter 2 CQ and SQ2a.");
+    expect(requizMessage("Math Test", ["SQ1a"]).text.endsWith("Best regards,\nMr. Yeung")).toBe(true);
   });
-  it("teacher is identified by email", () => {
-    expect(identityFromEmail("CHYeung@hlc.edu.hk").role).toBe("teacher");
+  it("only a school-domain student number is a student", () => {
     expect(identityFromEmail("123456@hlc.edu.hk")).toEqual({ role: "student", studentNumber: "123456" });
     expect(identityFromEmail("HLC230009@hlc.edu.hk")).toEqual({ role: "student", studentNumber: "hlc230009" });
+    expect(identityFromEmail("HLC230009@gmail.com")).toEqual({ role: "none", studentNumber: null });
+    expect(identityFromEmail("chyeung@hlc.edu.hk")).toEqual({ role: "none", studentNumber: null });
+    expect(identityFromEmail("office@hlc.edu.hk")).toEqual({ role: "none", studentNumber: null });
+    expect(identityFromEmail("math@hlc.edu.hk")).toEqual({ role: "student", studentNumber: "math" });
+  });
+  it("teacher access needs the app role on a confirmed school address", () => {
+    const teacher = { appRole: "teacher", emailVerified: true };
+    expect(portalRole("CHYeung@hlc.edu.hk", teacher).role).toBe("teacher");
+    expect(portalRole("chyeung@hlc.edu.hk", { appRole: "teacher", emailVerified: false }).role).toBe("none");
+    expect(portalRole("chyeung@hlc.edu.hk", { appRole: "authenticated", emailVerified: true }).role).toBe("none");
+    expect(portalRole("chyeung@hlc.edu.hk", { emailVerified: true, google: true }).role).toBe("teacher");
+    expect(portalRole("someone@gmail.com", { emailVerified: true, google: true }).role).toBe("none");
+    expect(portalRole("HLC230009@gmail.com", teacher)).toEqual({ role: "none", studentNumber: null });
+    expect(portalRole("HLC230009@hlc.edu.hk", { emailVerified: true })).toEqual({ role: "student", studentNumber: "hlc230009" });
+    expect(portalRole("math@hlc.edu.hk", { emailVerified: true })).toEqual({ role: "student", studentNumber: "math" });
+    expect(portalRole("math@hlc.edu.hk", { emailVerified: true, google: true }).role).toBe("student");
+    expect(portalRole("HLC230009@hlc.edu.hk", { emailVerified: false }).role).toBe("none");
+  });
+  it("a roster row opens only for its own school address", () => {
+    expect(rosterRowMatchesSession("HLC230009", "hlc230009@hlc.edu.hk")).toBe(true);
+    expect(rosterRowMatchesSession("HLC230009", "hlc230009@gmail.com")).toBe(false);
+    expect(rosterRowMatchesSession("chan", "chan@hlc.edu.hk")).toBe(false);
+    expect(rosterRowMatchesSession("math", "math@hlc.edu.hk")).toBe(true);
+  });
+  it("homework on the student screen is the entered letter", () => {
+    for (const letter of GRADES) expect(homeworkLetter(letter, false)).toBe(letter);
+    expect(homeworkLetter("A-", true)).toBe("ABS");
+    expect(homeworkLetter(null, false)).toBe("not yet entered");
+    expect(homeworkLetter("", false)).toBe("not yet entered");
+  });
+  it("ranks the overall top three with a chapter quiz worth more than a section quiz", () => {
+    expect(honorsWeight(1, 0)).toBeGreaterThan(honorsWeight(0, 1));
+    const students: Student[] = ["a", "b", "c", "d"].map((id, index) => ({ id, student_number: id, class_label: "4A", class_number: index + 1, name: id }));
+    const papers: Assessment[] = [
+      { id: "cq", kind: "CQ", title: "Chapter", total: 100, position: 1 },
+      { id: "sq", kind: "SQ", title: "Section", total: 100, position: 2 },
+    ];
+    const row = (assessment_id: string, student_id: string, score: number): Score => ({ assessment_id, student_id, grade: null, score, absent: false, requiz_done: false });
+    const map = buildScoreMap([
+      row("cq", "a", 90), row("cq", "b", 80), row("cq", "c", 70), row("cq", "d", 60),
+      row("sq", "d", 95), row("sq", "c", 90), row("sq", "b", 40), row("sq", "a", 30),
+    ]);
+    const board = leaderboard(papers, students, map);
+    expect(board.find((row) => row.studentId === "c")).toMatchObject({ cq: 1, sq: 1, rank: 1 });
+    expect(board.find((row) => row.studentId === "a")).toMatchObject({ cq: 1, sq: 0, rank: 2 });
+    expect(board.find((row) => row.studentId === "d")).toMatchObject({ cq: 0, sq: 1, rank: 4 });
+    expect(board.find((row) => row.studentId === "a")!.rank).toBeLessThan(board.find((row) => row.studentId === "d")!.rank);
+  });
+  it("gives the change between the two latest quizzes of one kind", () => {
+    const papers = [
+      { title: "SQ1a", kind: "SQ" as const, pct: 40 as number | "ABS" | null },
+      { title: "JFQ 1", kind: "SQ" as const, pct: 50 },
+      { title: "SQ3b", kind: "SQ" as const, pct: 70 },
+      { title: "Chapter 1 CQ", kind: "CQ" as const, pct: 80 },
+      { title: "Chapter 2 CQ", kind: "CQ" as const, pct: 65 },
+      { title: "blank", kind: "SQ" as const, pct: null },
+    ];
+    expect(recentQuizChange(papers, "SQ")).toEqual({ older: "JFQ 1", newer: "SQ3b", change: 20 });
+    expect(recentQuizChange(papers, "CQ")).toEqual({ older: "Chapter 1 CQ", newer: "Chapter 2 CQ", change: -15 });
+    expect(recentQuizChange([{ title: "SQ1a", kind: "SQ", pct: 40 }], "SQ")).toBeNull();
+  });
+  it("counts a JFQ paper stored as a section quiz, and does not read the title", () => {
+    const students: Student[] = ["a", "b", "c", "d"].map((id, index) => ({ id, student_number: id, class_label: "4A", class_number: index + 1, name: id }));
+    const papers: Assessment[] = [
+      { id: "jfq", kind: "SQ", title: "JFQ 1 Factorization I", total: 100, position: 1 },
+      { id: "named", kind: "CQ", title: "JFQ not a section quiz", total: 100, position: 2 },
+    ];
+    const row = (assessment_id: string, student_id: string, score: number): Score => ({ assessment_id, student_id, grade: null, score, absent: false, requiz_done: false });
+    const map = buildScoreMap([
+      row("jfq", "a", 90), row("jfq", "b", 80), row("jfq", "c", 70), row("jfq", "d", 60),
+      row("named", "d", 90), row("named", "c", 80), row("named", "b", 70), row("named", "a", 40),
+    ]);
+    expect(leaderboard(papers, students, map).find((row) => row.studentId === "a")).toMatchObject({ sq: 1, cq: 0 });
+  });
+  it("a practice student stays out of the class average", () => {
+    const paper: Assessment = { id: "p", kind: "SQ", title: "SQ1a", total: 10, position: 1 };
+    const real: Student = { id: "a", student_number: "HLC230009", class_label: "S4A", class_number: 1, name: "Nadia" };
+    const dummy: Student = { id: "m", student_number: "math", class_label: "S4A", class_number: 99, name: "Math Test", practice: true };
+    const map = buildScoreMap([
+      { assessment_id: "p", student_id: "a", grade: null, score: 8, absent: false, requiz_done: false },
+      { assessment_id: "p", student_id: "m", grade: null, score: 0, absent: false, requiz_done: false },
+    ]);
+    expect(assessmentStats(paper, [real, dummy], map)).toMatchObject({ n: 1, mean: 80, absent: 0 });
+    const fail: Assessment = { id: "q", kind: "CQ", title: "Chapter 1 CQ", total: 28, position: 2 };
+    const failMap = buildScoreMap([{ assessment_id: "q", student_id: "m", grade: null, score: 10, absent: false, requiz_done: false }]);
+    const items = requizItems([fail], [dummy], failMap);
+    const letter = requizOutbound([{ assessmentId: "q", studentId: "m" }], items, [dummy]);
+    expect(letter).toMatchObject([{ to: "math@hlc.edu.hk", subject: "Re-quiz today after school" }]);
   });
 });

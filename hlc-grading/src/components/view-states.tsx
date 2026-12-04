@@ -19,7 +19,7 @@ export function StudentClassPicker({ v }: { v: StudentView }) {
   if (role === "teacher" || v.classes.length < 2) return null;
   return (
     <Select value={v.cls.id} onValueChange={setClassId}>
-      <SelectTrigger className="h-8 w-40" aria-label="Class"><SelectValue /></SelectTrigger>
+      <SelectTrigger className="h-11 w-44" aria-label="Class"><SelectValue /></SelectTrigger>
       <SelectContent>{v.classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
     </Select>
   );
