@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -20,6 +20,14 @@ describe("scoring rules", () => {
     expect(GRADE_VALUE["A-"]).toBe(90);
     expect(GRADE_VALUE["C+"]).toBe(50);
     expect(GRADE_VALUE.F).toBe(0);
+  });
+  it("refuses a missing score or a score above the total", () => {
+    expect(scoreSheetWarning("CQ", 100, [{ score: null, absent: false }])).toBe(SCORE_SHEET_WARNING);
+    expect(scoreSheetWarning("CQ", 100, [{ score: 101, absent: false }])).toBe(SCORE_SHEET_WARNING);
+    expect(SCORE_SHEET_WARNING).toBe("A score is missing, or a score is above the total.");
+    expect(scoreSheetWarning("CQ", 100, [{ score: 100, absent: false }])).toBeNull();
+    expect(scoreSheetWarning("CQ", 100, [{ score: null, absent: true }])).toBeNull();
+    expect(scoreSheetWarning("HW", null, [{ score: null, absent: false }])).toBeNull();
   });
   it("top 3 uses competition ranking with ties at the cutoff, and needs 50%", () => {
     const r = top3([

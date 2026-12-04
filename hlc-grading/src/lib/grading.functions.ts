@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
-import { GRADES, KINDS, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, type Kind } from "./scoring";
+import { GRADES, KINDS, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
 
@@ -75,9 +75,21 @@ export const saveScores = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     mustTeach(context);
     const db = context.supabase;
-    const existing = await db.from("assessments").select("kind").eq("id", data.assessmentId).maybeSingle();
+    const existing = await db.from("assessments").select("kind,class_id").eq("id", data.assessmentId).maybeSingle();
     if (existing.error || !existing.data) throw new Error("Could not save the assessment");
-    const correctionDue = isTestKind(existing.data.kind as Kind) ? data.correctionDue : null;
+    const kind = existing.data.kind as Kind;
+    if (kind !== "HW") {
+      const roster = await db.from("students").select("id").eq("class_id", existing.data.class_id);
+      if (roster.error) throw new Error("Could not save scores");
+      const byStudent = new Map(data.entries.map((entry) => [entry.student_id, entry]));
+      const lines = [
+        ...(roster.data ?? []).map((student) => ({ score: byStudent.get(student.id)?.score ?? null, absent: byStudent.get(student.id)?.absent ?? false })),
+        ...data.entries.filter((entry) => !(roster.data ?? []).some((student) => student.id === entry.student_id)).map((entry) => ({ score: entry.score, absent: entry.absent })),
+      ];
+      const warning = scoreSheetWarning(kind, data.total, lines);
+      if (warning) throw new Error(warning);
+    }
+    const correctionDue = isTestKind(kind) ? data.correctionDue : null;
     const up = await db.from("assessments").update({ total: data.total, title: data.title, given_on: data.givenOn, correction_due: correctionDue }).eq("id", data.assessmentId);
     if (up.error) throw new Error(up.error.code === "23505" ? "That name is already used in this class." : "Could not save the assessment");
     const rows = data.entries.map((e) => ({ assessment_id: data.assessmentId, ...e, updated_at: new Date().toISOString() }));

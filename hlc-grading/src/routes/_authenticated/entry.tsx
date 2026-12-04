@@ -7,7 +7,7 @@ import { Plus, Save } from "lucide-react";
 import { addAssessment, deleteAssessment, getEntrySheet, saveScores } from "@/lib/grading.functions";
 import { useAppState } from "@/lib/app-state";
 import { findStudentIndex } from "@/lib/find-student";
-import { displayMark, GRADES, KINDS, KIND_LABEL, isGrade, isTestKind, type Kind } from "@/lib/scoring";
+import { displayMark, GRADES, KINDS, KIND_LABEL, isGrade, isTestKind, scoreSheetWarning, type Kind } from "@/lib/scoring";
 import { AssessmentName, Empty, PageHeader, tableCls } from "@/components/portal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,7 +89,10 @@ function EntryPage() {
   const invalid = Object.values(parsed).filter((p) => !p.ok).length;
   const totalNum = Number(total);
   const totalBad = needsTotal && (!total.trim() || !Number.isFinite(totalNum) || totalNum <= 0);
-  const over = needsTotal && !totalBad ? students.filter((s) => { const p = parsed[s.id]; return p?.ok && p.score != null && p.score > totalNum; }).length : 0;
+  const sheetWarning = scoreSheetWarning(current?.kind ?? "HW", needsTotal && !totalBad ? totalNum : null, students.flatMap((s) => {
+    const p = parsed[s.id];
+    return p?.ok ? [{ score: p.score, absent: p.absent }] : [];
+  }));
 
   const nameMissing = !nameDraft.trim();
   const save = useMutation({
@@ -222,18 +225,18 @@ function EntryPage() {
                   </div>
                   <Button type="button" variant="outline" onClick={jumpToStudent} disabled={!findQuery.trim()}>Go</Button>
                   <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                    {current.kind === "HW" ? <span>Grades: {GRADES.join(" ")}</span> : <span>Number, or ABS if absent</span>}
-                    <Button onClick={() => save.mutate()} disabled={save.isPending || invalid > 0 || totalBad || nameMissing || !dirty}><Save className="size-4" />Save</Button>
+                    {current.kind === "HW" ? <span>Grades: {GRADES.join(" ")}</span> : <span>Number, or ABS if absent. A blank is not entered.</span>}
+                    <Button onClick={() => save.mutate()} disabled={save.isPending || invalid > 0 || totalBad || !!sheetWarning || nameMissing || !dirty}><Save className="size-4" />Save</Button>
                   </div>
                 </div>
               </div>
               {findMiss && <div className="border-b px-4 py-2 text-sm text-muted-foreground">No student matches “{findMiss}”.</div>}
-              {(invalid > 0 || over > 0 || totalBad) && (
+              {(invalid > 0 || !!sheetWarning || totalBad) && (
                 <div className="border-b bg-warning-soft px-4 py-2 text-sm">
                   {nameMissing && <span className="mr-4">Type a name for this assessment.</span>}
                   {totalBad && <span className="mr-4">Enter the total marks before saving.</span>}
                   {invalid > 0 && <span className="mr-4">{invalid} entr{invalid === 1 ? "y is" : "ies are"} not valid.</span>}
-                  {over > 0 && <span>{over} score{over === 1 ? " is" : "s are"} above the total.</span>}
+                  {sheetWarning && <span>{sheetWarning}</span>}
                 </div>
               )}
               <div className="overflow-x-auto">
@@ -243,6 +246,7 @@ function EntryPage() {
                     {students.map((s, i) => {
                       const p = parsed[s.id];
                       const pct = p?.ok && p.score != null && !totalBad ? (p.score / totalNum) * 100 : null;
+                      const tooHigh = !!p?.ok && p.score != null && !totalBad && p.score > totalNum;
                       return (
                         <tr id={`student-${s.id}`} key={s.id} className="group scroll-mt-28 focus-within:bg-accent focus-within:shadow-[inset_4px_0_0_var(--primary)]">
                           <td className="text-muted-foreground group-focus-within:font-semibold group-focus-within:text-primary">{s.class_number}</td>
@@ -257,7 +261,7 @@ function EntryPage() {
                                 if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); move(i, 1); }
                                 if (e.key === "ArrowUp") { e.preventDefault(); move(i, -1); }
                               }}
-                              className={cn("w-32 uppercase", p && !p.ok && "border-destructive bg-destructive/5")} />
+                              className={cn("w-32 uppercase", ((p && !p.ok) || tooHigh) && "border-destructive bg-destructive/5")} />
                           </td>
                           <td className={cn("text-right", pct != null && pct < 50 && "text-destructive")}>{pct == null ? (p?.ok && p.absent ? "ABS" : "") : displayMark(pct)}</td>
                         </tr>

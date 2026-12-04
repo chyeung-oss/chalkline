@@ -43,6 +43,15 @@ export function isGrade(g: string | null | undefined): g is Grade {
   return g != null && (GRADES as readonly string[]).includes(g);
 }
 
+export const SCORE_SHEET_WARNING = "A score is missing, or a score is above the total.";
+
+/** Blank is not entered. ABS is entered. A number may not be above the paper total. Homework letters are not scores. */
+export function scoreSheetWarning(kind: Kind, total: number | null, entries: readonly { score: number | null; absent: boolean }[]): string | null {
+  if (kind === "HW" || total == null || !(total > 0)) return null;
+  const problem = entries.some((entry) => (!entry.absent && entry.score == null) || (entry.score != null && entry.score > total));
+  return problem ? SCORE_SHEET_WARNING : null;
+}
+
 /** Percentage 0-100, "ABS", or null when blank. */
 export function entryPct(a: Assessment, s: Score | undefined): number | "ABS" | null {
   if (!s) return null;
