@@ -135,6 +135,15 @@ export function displayMark(value: number): string {
   return value.toFixed(1);
 }
 
+/** Oldest first. The change is the later percentage minus the earlier one, for papers stored as that kind. */
+export function recentQuizChange(papers: readonly { title: string; kind: Kind; pct: number | "ABS" | null }[], kind: "SQ" | "CQ"): { older: string; newer: string; change: number } | null {
+  const scored = papers.filter((paper): paper is { title: string; kind: Kind; pct: number } => paper.kind === kind && typeof paper.pct === "number");
+  const older = scored[scored.length - 2];
+  const newer = scored[scored.length - 1];
+  if (!older || !newer) return null;
+  return { older: older.title, newer: newer.title, change: newer.pct - older.pct };
+}
+
 /** The letter entered for this student's homework. Blank means it has not been entered. */
 export function homeworkLetter(grade: string | null | undefined, absent: boolean): string {
   if (absent) return "ABS";
@@ -265,7 +274,7 @@ export function honorsWeight(cq: number, sq: number) {
   return cq * HONORS_CQ_WEIGHT + sq * HONORS_SQ_WEIGHT;
 }
 
-/** Rank students by weighted top-three places. Chapter quizzes weigh more than section quizzes. */
+/** Rank students by weighted top-three places. Chapter quizzes weigh more than section quizzes. A section place is every paper stored as SQ, and JFQ papers are stored as SQ. The title is not read. */
 export function leaderboard(assessments: Assessment[], students: Student[], map: ScoreMap) {
   const counts = new Map<string, { sq: number; cq: number }>();
   for (const s of students) counts.set(s.id, { sq: 0, cq: 0 });
@@ -283,7 +292,8 @@ export function leaderboard(assessments: Assessment[], students: Student[], map:
   return rows.map((r) => ({ ...r, rank: 1 + rows.filter((o) => o.weight > r.weight).length }));
 }
 
-export function homeworkACount(assessments: Assessment[], studentId: string, map: ScoreMap): number {
+export function homeworkACount(assessments: Assessment[], studentId: string, map: ScoreMap, practice = false): number {
+  if (practice) return 0;
   return assessments.filter((a) => {
     const g = a.kind === "HW" ? map.get(key(a.id, studentId))?.grade : null;
     return g === "A" || g === "A-";

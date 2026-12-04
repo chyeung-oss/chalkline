@@ -41,7 +41,7 @@ function HomePage() {
   return (
     <main className="grid min-h-screen grid-cols-1 lg:grid-cols-[1fr_480px]">
       <div className="flex flex-col justify-between bg-primary p-12 text-primary-foreground">
-        <div className="text-sm font-medium opacity-80">HLC mathematics</div>
+        <div className="text-sm font-medium opacity-80">S4A 2026-2028 DSE Mathematics</div>
         <div>
           <h1 className="text-5xl font-semibold leading-tight">Grading Portal</h1>
           <p className="mt-4 max-w-md text-lg opacity-85">Your marks are in, the ranking is set, and the top three are named.</p>

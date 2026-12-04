@@ -100,7 +100,7 @@ export function buildTeacherView(d: Loaded) {
     board: board.map((r) => ({ ...r, name: name(r.studentId) })),
     cards: students.map((s) => {
       const b = board.find((r) => r.studentId === s.id);
-      return { studentId: s.id, name: s.name, hwA: homeworkACount(assessments, s.id, map), sq: b?.sq ?? 0, cq: b?.cq ?? 0 };
+      return { studentId: s.id, name: s.name, hwA: homeworkACount(assessments, s.id, map, s.practice), sq: b?.sq ?? 0, cq: b?.cq ?? 0 };
     }),
     absence: [...students].sort((a, b) => a.class_number - b.class_number).map((s) => ({
       studentId: s.id, name: s.name, classNumber: s.class_number, ...quizAbsence(assessments, s.id, map),
@@ -139,7 +139,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
     cq: tops("CQ"),
     papers: paperRows(assessments, me.id, map, stats),
     board: board.filter((r) => r.rank <= 3).map((r) => ({ rank: r.rank, name: name(r.studentId), total: r.total, sq: r.sq, cq: r.cq, isMe: r.studentId === me.id })),
-    card: { hwA: homeworkACount(assessments, me.id, map), sq: mine?.sq ?? 0, cq: mine?.cq ?? 0, rank: mine?.rank ?? null },
+    card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: mine?.sq ?? 0, cq: mine?.cq ?? 0, rank: mine?.rank ?? null },
     requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
   };
 }
@@ -225,7 +225,7 @@ export function buildStudentViewSafe(d: Loaded, studentId: string, classes: { id
     cq: tops("CQ"),
     papers: paperRows(assessments, me.id, map, new Map(stats.map((s) => [s.assessmentId, s]))),
     board: highlights.board.filter((r) => r.rank <= 3),
-    card: { hwA: homeworkACount(assessments, me.id, map), sq: highlights.card.sq, cq: highlights.card.cq, rank: highlights.card.rank },
+    card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: highlights.card.sq, cq: highlights.card.cq, rank: highlights.card.rank },
     requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
   };
 }

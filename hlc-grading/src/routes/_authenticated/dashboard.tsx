@@ -9,7 +9,7 @@ import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
-import { classAverageBeside, homeworkLetter } from "@/lib/scoring";
+import { classAverageBeside, displayMark, homeworkLetter, recentQuizChange } from "@/lib/scoring";
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -168,6 +168,12 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           </dl>
         </div>
       </section>
+      <Section title="Across the term" note="Oldest first. Your percentage and the class average. Other students' scores stay hidden.">
+        <QuizChanges papers={v.papers} />
+        {shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
+          <ScoreTimeline points={shown.map((p) => ({ id: p.id, label: p.givenOn ? `${formatDate(p.givenOn).replace(/ \d{4}$/, "")} ${p.title}` : p.title, mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
+        )}
+      </Section>
       <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and your ranking stay for the whole term." />
       <Section title="Marks" note="Homework shows the letter entered for you. A blank homework is not yet entered. Other students' marks stay hidden.">
         {v.papers.length === 0 ? <Empty>No work yet.</Empty> : shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
@@ -190,12 +196,31 @@ function PersonalDashboard({ v }: { v: StudentView }) {
         )}
       </Section>
       <Corrections papers={v.corrections} />
-      <Section title="Across the term" note="Oldest first. Your percentage and the class average. Other students' scores stay hidden.">
-        {shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
-          <ScoreTimeline points={shown.map((p) => ({ id: p.id, label: p.givenOn ? `${formatDate(p.givenOn).replace(/ \d{4}$/, "")} ${p.title}` : p.title, mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
-        )}
-      </Section>
     </div>
+  );
+}
+
+function signedChange(change: number) {
+  const text = displayMark(change);
+  return change > 0 ? `+${text}` : text;
+}
+
+function QuizChanges({ papers }: { papers: StudentView["papers"] }) {
+  const rows = [
+    ["Section quizzes", recentQuizChange(papers, "SQ")],
+    ["Chapter quizzes", recentQuizChange(papers, "CQ")],
+  ] as const;
+  return (
+    <dl className="mb-4 grid gap-3 sm:grid-cols-2">
+      {rows.map(([label, change]) => (
+        <div key={label} className="rounded-md border bg-background px-4 py-3">
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd className="mt-1 text-base">
+            {change ? `${change.older} to ${change.newer}, ${signedChange(change.change)} percentage points` : `Needs two ${label.toLowerCase()} with scores.`}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

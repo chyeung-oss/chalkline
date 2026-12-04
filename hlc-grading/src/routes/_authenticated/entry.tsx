@@ -194,8 +194,8 @@ function EntryPage() {
           {!current ? <div className="p-6"><Empty>Loading the mark sheet…</Empty></div> : (
             <>
               <div className="flex flex-wrap items-end gap-4 border-b p-4">
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <Label htmlFor="assessment-name" className="text-base font-semibold text-foreground">Paper title</Label>
+                <div className="w-full max-w-xl shrink-0 space-y-1.5">
+                  <Label htmlFor="assessment-name" className="text-base font-semibold text-foreground">Assessment Type and Name</Label>
                   <p className="text-sm text-muted-foreground">{KIND_LABEL[current.kind]}</p>
                   <Input id="assessment-name" value={nameDraft} onChange={(e) => { setNameDraft(e.target.value); setDirty(true); }} className={cn("h-12 w-full max-w-xl border-[3px] border-primary bg-background px-3 text-lg font-semibold text-foreground shadow-sm md:h-12 md:text-lg", nameMissing && "border-destructive")} />
                 </div>

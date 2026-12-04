@@ -53,7 +53,7 @@ function AuthPage() {
   return (
     <div className="grid min-h-screen grid-cols-1 lg:grid-cols-[1fr_480px]">
       <div className="flex min-h-[70vh] flex-col bg-primary p-12 text-primary-foreground lg:min-h-screen">
-        <div className="text-sm font-medium opacity-80">HLC mathematics</div>
+        <div className="text-sm font-medium opacity-80">S4A 2026-2028 DSE Mathematics</div>
         <div className="flex flex-1 items-center">
           <div>
             <h1 className="text-5xl font-semibold leading-tight">Grading Portal</h1>

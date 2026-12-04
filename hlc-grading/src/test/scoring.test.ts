@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, recentQuizChange, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -153,6 +153,7 @@ describe("scoring rules", () => {
       { assessment_id: "h3", student_id: "s", grade: "B+", score: null, absent: false, requiz_done: false },
     ]);
     expect(homeworkACount(as, "s", map)).toBe(2);
+    expect(homeworkACount(as, "s", map, true)).toBe(0);
   });
   it("leaves JFQ and follow-up quizzes out of the re-quiz list", () => {
     const titles = ["SQ1a", "JFQ 1 Factorization I", "Post Term Test Follow Up Quiz", "Chapter 3 post exam follow up quiz", "SQ2a"];
@@ -259,6 +260,32 @@ describe("scoring rules", () => {
     expect(board.find((row) => row.studentId === "a")).toMatchObject({ cq: 1, sq: 0, rank: 2 });
     expect(board.find((row) => row.studentId === "d")).toMatchObject({ cq: 0, sq: 1, rank: 4 });
     expect(board.find((row) => row.studentId === "a")!.rank).toBeLessThan(board.find((row) => row.studentId === "d")!.rank);
+  });
+  it("gives the change between the two latest quizzes of one kind", () => {
+    const papers = [
+      { title: "SQ1a", kind: "SQ" as const, pct: 40 as number | "ABS" | null },
+      { title: "JFQ 1", kind: "SQ" as const, pct: 50 },
+      { title: "SQ3b", kind: "SQ" as const, pct: 70 },
+      { title: "Chapter 1 CQ", kind: "CQ" as const, pct: 80 },
+      { title: "Chapter 2 CQ", kind: "CQ" as const, pct: 65 },
+      { title: "blank", kind: "SQ" as const, pct: null },
+    ];
+    expect(recentQuizChange(papers, "SQ")).toEqual({ older: "JFQ 1", newer: "SQ3b", change: 20 });
+    expect(recentQuizChange(papers, "CQ")).toEqual({ older: "Chapter 1 CQ", newer: "Chapter 2 CQ", change: -15 });
+    expect(recentQuizChange([{ title: "SQ1a", kind: "SQ", pct: 40 }], "SQ")).toBeNull();
+  });
+  it("counts a JFQ paper stored as a section quiz, and does not read the title", () => {
+    const students: Student[] = ["a", "b", "c", "d"].map((id, index) => ({ id, student_number: id, class_label: "4A", class_number: index + 1, name: id }));
+    const papers: Assessment[] = [
+      { id: "jfq", kind: "SQ", title: "JFQ 1 Factorization I", total: 100, position: 1 },
+      { id: "named", kind: "CQ", title: "JFQ not a section quiz", total: 100, position: 2 },
+    ];
+    const row = (assessment_id: string, student_id: string, score: number): Score => ({ assessment_id, student_id, grade: null, score, absent: false, requiz_done: false });
+    const map = buildScoreMap([
+      row("jfq", "a", 90), row("jfq", "b", 80), row("jfq", "c", 70), row("jfq", "d", 60),
+      row("named", "d", 90), row("named", "c", 80), row("named", "b", 70), row("named", "a", 40),
+    ]);
+    expect(leaderboard(papers, students, map).find((row) => row.studentId === "a")).toMatchObject({ sq: 1, cq: 0 });
   });
   it("a practice student stays out of the class average", () => {
     const paper: Assessment = { id: "p", kind: "SQ", title: "SQ1a", total: 10, position: 1 };
