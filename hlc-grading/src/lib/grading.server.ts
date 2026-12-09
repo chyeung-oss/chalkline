@@ -113,6 +113,10 @@ export function buildTeacherView(d: Loaded) {
   };
 }
 
+function studentRequiz(assessments: Assessment[], me: Student, map: ScoreMap) {
+  return requizItems(assessments, [me], map).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct, done: r.done }));
+}
+
 /** Student-safe view from a full class. Used when the teacher previews a student. */
 export function buildStudentView(d: Loaded, studentId: string, classes: { id: string; label: string }[]) {
   const { cls, students, assessments, map } = d;
@@ -142,7 +146,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
     board: board.filter((r) => r.rank <= 3).map((r) => ({ rank: r.rank, name: name(r.studentId), total: r.total, sq: r.sq, cq: r.cq, isMe: r.studentId === me.id })),
     overallBoard: topOverallPlaces(standing).map((r) => ({ rank: r.rank, name: r.name, isMe: r.studentId === me.id })),
     card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: mine?.sq ?? 0, cq: mine?.cq ?? 0, rank: standing.find((r) => r.studentId === me.id)?.rank ?? null },
-    requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
+    requiz: studentRequiz(assessments, me, map),
   };
 }
 
@@ -235,6 +239,6 @@ export function buildStudentViewSafe(d: Loaded, studentId: string, classes: { id
     board: highlights.board.filter((r) => r.rank <= 3),
     overallBoard: topOverallPlaces(highlights.overallBoard),
     card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: highlights.card.sq, cq: highlights.card.cq, rank: highlights.card.rank },
-    requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
+    requiz: studentRequiz(assessments, me, map),
   };
 }

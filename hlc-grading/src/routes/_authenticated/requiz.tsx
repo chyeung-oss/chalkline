@@ -54,12 +54,18 @@ function StudentQuizzes({ v }: { v: StudentView }) {
       <PageHeader title="Quizzes" subtitle="Upload a correction, or see which quizzes still need a re-quiz." actions={<StudentClassPicker v={v} />} />
       <QuizTabs tab={tab} onChange={setTab} />
       {tab === "upload" ? <UploadCorrections papers={v.corrections} /> : (
-        <Section title="Re-quiz progress" note="A quiz under 50%, or a quiz you missed.">
-          {v.requiz.length === 0 ? <Empty>Nothing pending.</Empty> : (
+        <Section title="Re-quiz progress" note="Every re-quiz. A tick means it is finished.">
+          {v.requiz.length === 0 ? <Empty>No re-quiz.</Empty> : (
             <div className="overflow-x-auto">
               <table className={tableCls}>
-                <thead><tr><th>Quiz</th><th className="text-right">Result</th></tr></thead>
-                <tbody>{v.requiz.map((r, i) => <tr key={i}><td><AssessmentName name={r.title} kind={r.kind} /></td><td className="text-right"><Mark v={r.pct} /></td></tr>)}</tbody>
+                <thead><tr><th className="w-12">Done</th><th>Quiz</th><th className="text-right">Result</th></tr></thead>
+                <tbody>{v.requiz.map((r, i) => (
+                  <tr key={`${r.title}-${i}`}>
+                    <td><Checkbox aria-label={r.done ? `${r.title} finished` : `${r.title} not done`} checked={r.done} disabled className="disabled:cursor-default disabled:opacity-100" /></td>
+                    <td><AssessmentName name={r.title} kind={r.kind} /></td>
+                    <td className="text-right"><Mark v={r.pct} /></td>
+                  </tr>
+                ))}</tbody>
               </table>
             </div>
           )}
