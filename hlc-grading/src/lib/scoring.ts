@@ -144,6 +144,47 @@ export function recentQuizChange(papers: readonly { title: string; kind: Kind; p
   return { older: older.title, newer: newer.title, change: newer.pct - older.pct };
 }
 
+/** The chart line. A gain rounds to the nearest tenth. Zero and a decrease are not shown as a gain. */
+export function recentImprovement(papers: readonly { title: string; kind: Kind; pct: number | "ABS" | null }[], kind: "SQ" | "CQ"): string {
+  const prefix = kind === "SQ" ? "Recent SQ improvement" : "Recent CQ improvement";
+  const change = recentQuizChange(papers, kind);
+  if (!change) return `${prefix}: Not available`;
+  const rounded = Math.round(change.change * 10) / 10;
+  if (!(rounded > 0)) return `${prefix}: Not available`;
+  return `${prefix}: +${rounded.toFixed(1)}%`;
+}
+
+/** Axis text only. A short quiz name, with no date. This does not decide the stored kind. */
+export function chartLabel(title: string): string {
+  const text = title.trim();
+  const jfq = text.match(/\bJFQ\s*(\d+)/i);
+  if (jfq?.[1]) return `JFQ ${jfq[1]}`;
+  const sq = text.match(/\bSQ\s*(\d+)\s*([a-z])?/i);
+  if (sq?.[1]) return `SQ${sq[1]}${(sq[2] ?? "").toLowerCase()}`;
+  const cq = text.match(/\bCQ\s*(\d+)/i);
+  if (cq?.[1]) return `CQ${cq[1]}`;
+  const chapterCq = text.match(/\bchapter\s+(\d+)\s+CQ\b/i);
+  if (chapterCq?.[1]) return `CQ${chapterCq[1]}`;
+  const chapterSq = text.match(/\bchapter\s+(\d+)\s+SQ\b/i);
+  if (chapterSq?.[1]) return `SQ${chapterSq[1]}`;
+  return text;
+}
+
+/** Dashboard ranking. Report-card overall, high to low. A practice student is left out. Ties share a place. */
+export function overallLeaderboard(students: readonly Student[], assessments: Assessment[], map: ScoreMap) {
+  const rows = students.flatMap((student) => {
+    if (student.practice) return [];
+    const overall = computeWebsams(student.id, assessments, map).overall;
+    return overall == null ? [] : [{ studentId: student.id, name: student.name, overall }];
+  }).sort((a, b) => b.overall - a.overall || a.name.localeCompare(b.name) || a.studentId.localeCompare(b.studentId));
+  return rows.map((row) => ({
+    studentId: row.studentId,
+    name: row.name,
+    overall: row.overall,
+    rank: 1 + rows.filter((other) => other.overall > row.overall).length,
+  }));
+}
+
 /** The letter entered for this student's homework. Blank means it has not been entered. */
 export function homeworkLetter(grade: string | null | undefined, absent: boolean): string {
   if (absent) return "ABS";
@@ -266,7 +307,7 @@ export function assessmentStats(a: Assessment, students: Student[], map: ScoreMa
   return { n: vals.length, mean, sd, fail: vals.filter((v) => v < 50).length, absent };
 }
 
-/** Honors ranking only. A chapter-quiz top-three place counts for 3 and a section-quiz place for 2, the same 30 to 20 ratio as the continuous mark. The report card itself is unchanged. */
+/** Honors quizzes leaderboard only. A chapter-quiz top-three place counts for 3 and a section-quiz place for 2. The dashboard ranking uses the report-card overall instead. */
 export const HONORS_CQ_WEIGHT = 3;
 export const HONORS_SQ_WEIGHT = 2;
 

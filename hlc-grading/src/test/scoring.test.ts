@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, recentQuizChange, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, chartLabel, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -273,6 +273,38 @@ describe("scoring rules", () => {
     expect(recentQuizChange(papers, "SQ")).toEqual({ older: "JFQ 1", newer: "SQ3b", change: 20 });
     expect(recentQuizChange(papers, "CQ")).toEqual({ older: "Chapter 1 CQ", newer: "Chapter 2 CQ", change: -15 });
     expect(recentQuizChange([{ title: "SQ1a", kind: "SQ", pct: 40 }], "SQ")).toBeNull();
+    expect(recentImprovement(papers, "SQ")).toBe("Recent SQ improvement: +20.0%");
+    expect(recentImprovement(papers, "CQ")).toBe("Recent CQ improvement: Not available");
+    expect(recentImprovement([{ title: "SQ1a", kind: "SQ", pct: 40 }], "SQ")).toBe("Recent SQ improvement: Not available");
+    expect(recentImprovement([{ title: "SQ1a", kind: "SQ", pct: 40 }, { title: "SQ1b", kind: "SQ", pct: 40 }], "SQ")).toBe("Recent SQ improvement: Not available");
+    expect(recentImprovement([{ title: "SQ1a", kind: "SQ", pct: 40 }, { title: "SQ1b", kind: "SQ", pct: 40.04 }], "SQ")).toBe("Recent SQ improvement: Not available");
+    expect(recentImprovement([{ title: "SQ1a", kind: "SQ", pct: 40 }, { title: "SQ1b", kind: "SQ", pct: 40.14 }], "SQ")).toBe("Recent SQ improvement: +0.1%");
+    expect(recentImprovement(papers, "SQ")).not.toContain("SQ3b");
+  });
+  it("shortens a chart label and leaves the date off", () => {
+    expect(chartLabel("Chapter 4 CQ")).toBe("CQ4");
+    expect(chartLabel("Chapter 2 SQ 1a")).toBe("SQ1a");
+    expect(chartLabel("Chapter 4 SQ 2")).toBe("SQ2");
+    expect(chartLabel("Chapter 3 SQ")).toBe("SQ3");
+    expect(chartLabel("SQ1b")).toBe("SQ1b");
+    expect(chartLabel("JFQ 3 Mensuration I")).toBe("JFQ 3");
+    expect(chartLabel("Term test")).toBe("Term test");
+  });
+  it("ranks the dashboard by the report-card overall and leaves a practice student out", () => {
+    const students: Student[] = [
+      { id: "a", student_number: "a", class_label: "S4A", class_number: 1, name: "Ada" },
+      { id: "b", student_number: "b", class_label: "S4A", class_number: 2, name: "Bo" },
+      { id: "c", student_number: "c", class_label: "S4A", class_number: 3, name: "Cara" },
+      { id: "m", student_number: "math", class_label: "S4A", class_number: 99, name: "Math Test", practice: true },
+    ];
+    const papers: Assessment[] = [{ id: "term", kind: "TERM", title: "Term test", total: 100, position: 1 }];
+    const row = (student_id: string, score: number): Score => ({ assessment_id: "term", student_id, grade: null, score, absent: false, requiz_done: false });
+    const map = buildScoreMap([row("a", 80), row("b", 50), row("c", 80), row("m", 100)]);
+    const board = overallLeaderboard(students, papers, map);
+    expect(board.map((item) => item.studentId)).toEqual(["a", "c", "b"]);
+    expect(board.find((item) => item.studentId === "a")).toMatchObject({ rank: 1 });
+    expect(board.find((item) => item.studentId === "c")).toMatchObject({ rank: 1 });
+    expect(board.find((item) => item.studentId === "b")).toMatchObject({ rank: 3 });
   });
   it("counts a JFQ paper stored as a section quiz, and does not read the title", () => {
     const students: Student[] = ["a", "b", "c", "d"].map((id, index) => ({ id, student_number: id, class_label: "4A", class_number: index + 1, name: id }));

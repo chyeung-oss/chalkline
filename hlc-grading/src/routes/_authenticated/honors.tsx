@@ -3,7 +3,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useView } from "@/lib/app-state";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, RankBadge, Section, fmt, tableCls } from "@/components/portal";
-import { Button } from "@/components/ui/button";
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { paperGroup, visiblePapers } from "@/lib/paper-filter";
 import { KIND_LABEL, type Kind } from "@/lib/scoring";
@@ -17,10 +16,10 @@ export const Route = createFileRoute("/_authenticated/honors")({
 type Stat = { n: number; mean: number | null; sd: number | null; fail: number; absent: number };
 type Top = { rank: number; name: string; isMe?: boolean; pct?: number };
 
-function Board({ rows }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean }[] }) {
+function Board({ rows, note }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean }[]; note?: string }) {
   const top = rows.filter((r) => r.rank <= 3);
   return (
-    <Section title="Placement leaderboard" note="A chapter quiz in the top three counts for 3. A section quiz counts for 2.">
+    <Section title="Quizzes leaderboard" {...(note ? { note } : {})}>
       {top.length === 0 ? <Empty>No placements yet.</Empty> : (
         <ol>
           {top.map((r, i) => (
@@ -128,7 +127,7 @@ function TeacherHonors({ v }: { v: TeacherView }) {
     <div className="page-open space-y-6">
       <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The ranking, the top three, and the best improvement. Exam papers are at the bottom.`} />
       <div className="grid gap-6 lg:grid-cols-2">
-        <Board rows={v.board} />
+        <Board rows={v.board} note="A chapter quiz in the top three counts for 3. A section quiz counts for 2." />
         <Section title="Best improvement" note={v.improvement.prev ? `From ${v.improvement.prev} to ${v.improvement.last}.` : "Needs two chapter quizzes"}>
           {!v.improvement.prev || !lead ? <Empty>{v.improvement.prev ? "No students with both scores yet." : "Needs at least two chapter quizzes with scores."}</Empty> : (
             <div>
@@ -185,13 +184,9 @@ function StudentHonors({ v }: { v: StudentView }) {
   }, [mine]);
   return (
     <div className="page-open space-y-6">
-      <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. Your ranking, then the top three on each quiz.`} actions={<StudentClassPicker v={v} />} />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" aria-pressed={mine} onClick={() => setMine((on) => !on)}>Your top three</Button>
-        <p className="text-sm text-muted-foreground">{mine ? "Showing the quizzes where you placed." : "Quizzes where you placed in the top three."}</p>
-      </div>
+      <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The quizzes leaderboard, then the top three on each quiz.`} actions={<StudentClassPicker v={v} />} />
       <Board rows={v.board} />
-      <PaperFilter selected={selected} onSelected={setSelected} hint="The placement leaderboard stays for the whole term." />
+      <PaperFilter selected={selected} onSelected={setSelected} hint={mine ? "Showing the quizzes where you placed." : "The quizzes leaderboard stays for the whole term."} trailing={{ label: "Your top three", pressed: mine, onClick: () => setMine((on) => !on) }} />
       <div ref={papers}>
         <Section title={mine ? "Your top three" : "Quizzes"} note="The top three names. Scores of other students are not shown.">
           {quizzes.length === 0 ? <Empty>{mine && placed.length === 0 ? "You have no top-three place yet." : listed.some((p) => p.kind === "SQ" || p.kind === "CQ") ? "No quizzes match this choice." : "No quizzes yet."}</Empty> : <QuizCards quizzes={quizzes} />}

@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { Plus, Save } from "lucide-react";
 import { addAssessment, deleteAssessment, getEntrySheet, saveScores } from "@/lib/grading.functions";
 import { useAppState } from "@/lib/app-state";
-import { findStudentIndex } from "@/lib/find-student";
 import { displayMark, GRADES, KINDS, KIND_LABEL, isGrade, isTestKind, scoreSheetWarning, type Kind } from "@/lib/scoring";
 import { AssessmentName, Empty, PageHeader, tableCls } from "@/components/portal";
 import { Button } from "@/components/ui/button";
@@ -51,9 +50,7 @@ function EntryPage() {
   const [newName, setNewName] = useState("");
   const [newDate, setNewDate] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Hong_Kong" }));
   const [newKind, setNewKind] = useState<Kind>("CQ");
-  const [findQuery, setFindQuery] = useState("");
   const [deleteName, setDeleteName] = useState("");
-  const [findMiss, setFindMiss] = useState("");
   const refs = useRef<(HTMLInputElement | null)[]>([]);
 
   const assessments = sheet.data?.assessments ?? [];
@@ -139,19 +136,6 @@ function EntryPage() {
   if (!classId) return <><PageHeader title="Data Entry" subtitle="Next step: create the class, then come back here to enter marks." /><Empty>No class yet. <Link to="/classes/new" className="font-medium text-primary underline">Add a class</Link> to start.</Empty></>;
 
   const move = (i: number, d: number) => { const el = refs.current[i + d]; if (el) { el.focus(); el.select(); } };
-  const jumpToStudent = () => {
-    const index = findStudentIndex(students, findQuery);
-    if (index < 0) {
-      setFindMiss(findQuery.trim());
-      return;
-    }
-    setFindMiss("");
-    const row = document.getElementById(`student-${students[index]?.id}`);
-    row?.scrollIntoView({ block: "center" });
-    const cell = refs.current[index];
-    cell?.focus();
-    cell?.select();
-  };
 
   return (
     <div className="page-open">
@@ -216,21 +200,12 @@ function EntryPage() {
                   </div>
                 )}
                 <div className="ml-auto flex flex-wrap items-end gap-3">
-                  <div className="space-y-1">
-                    <Label htmlFor="find-student" className="text-sm">Find student</Label>
-                    <Input id="find-student" value={findQuery} placeholder="Name or class number" autoComplete="off"
-                      onChange={(e) => { setFindQuery(e.target.value); setFindMiss(""); }}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); jumpToStudent(); } }}
-                      className="w-52" />
-                  </div>
-                  <Button type="button" variant="outline" onClick={jumpToStudent} disabled={!findQuery.trim()}>Go</Button>
                   <div className="flex items-center gap-3 text-xs text-muted-foreground">
                     {current.kind === "HW" ? <span>Grades: {GRADES.join(" ")}</span> : <span>Number, or ABS if absent. A blank is not entered.</span>}
                     <Button onClick={() => save.mutate()} disabled={save.isPending || invalid > 0 || totalBad || !!sheetWarning || nameMissing || !dirty}><Save className="size-4" />Save</Button>
                   </div>
                 </div>
               </div>
-              {findMiss && <div className="border-b px-4 py-2 text-sm text-muted-foreground">No student matches “{findMiss}”.</div>}
               {(invalid > 0 || !!sheetWarning || totalBad) && (
                 <div className="border-b bg-warning-soft px-4 py-2 text-sm">
                   {nameMissing && <span className="mr-4">Type a name for this assessment.</span>}

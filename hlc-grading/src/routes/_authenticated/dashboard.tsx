@@ -9,7 +9,8 @@ import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
-import { classAverageBeside, displayMark, homeworkLetter, recentQuizChange } from "@/lib/scoring";
+import { marksWorkbook, type MarkPart } from "@/lib/marks-workbook";
+import { chartLabel, classAverageBeside, homeworkLetter, recentImprovement } from "@/lib/scoring";
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -38,6 +39,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
   return (
     <div className="page-open space-y-6">
       <PageHeader title="Dashboard" subtitle={`${v.cls.name} ${v.cls.term}. Absence and the continuous mark. Choose a student above to open that student's own dashboard.`} />
+      <PrintMarks v={v} />
       <CorrectionExcuses v={v} />
       <Section title="HES detention" note="A deadline with no photo, a blank photo, the unmarked original, or a photo that does not correct the marked mistakes.">
         {v.hes.length === 0 ? <Empty>No student is on the HES list.</Empty> : (
@@ -150,10 +152,19 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           </dl>
         </div>
         <div className="rounded-lg border bg-card p-5">
-          <h2 className="font-semibold">Your ranking</h2>
-          <p className="mt-1 text-sm text-muted-foreground">A chapter quiz place counts for 3. A section quiz place counts for 2.</p>
+          <h2 className="font-semibold">Overall ranking</h2>
           <p className="mt-3 font-serif text-5xl font-semibold leading-none text-primary">{v.card.rank == null ? "—" : placeWord(v.card.rank)}</p>
-          <p className="mt-2 text-sm text-muted-foreground">{v.card.rank == null ? "No top-three place yet." : "On the placement board."}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{v.card.rank == null ? "Not available" : "From the report card mark, out of 200."}</p>
+          {v.overallBoard.length > 0 && (
+            <ol className="mt-4 max-h-72 overflow-y-auto border-t">
+              {v.overallBoard.map((row, index) => (
+                <li key={`${row.rank}-${row.name}-${index}`} className={cn("flex items-baseline gap-3 border-b py-2 text-sm last:border-b-0", row.isMe && "font-semibold text-primary")}>
+                  <span className="w-8 tabular-nums text-muted-foreground">{row.rank}</span>
+                  <span className="min-w-0 flex-1">{row.name}{row.isMe ? " (you)" : ""}</span>
+                </li>
+              ))}
+            </ol>
+          )}
           <dl className="mt-6 border-t">
             {([
               ["Top three, section quizzes", v.card.sq],
@@ -169,9 +180,12 @@ function PersonalDashboard({ v }: { v: StudentView }) {
         </div>
       </section>
       <Section title="Across the term" note="Oldest first. Your percentage and the class average. Other students' scores stay hidden.">
-        <QuizChanges papers={v.papers} />
+        <div className="mb-4 space-y-1 text-base">
+          <p>{recentImprovement(v.papers, "SQ")}</p>
+          <p>{recentImprovement(v.papers, "CQ")}</p>
+        </div>
         {shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
-          <ScoreTimeline points={shown.map((p) => ({ id: p.id, label: p.givenOn ? `${formatDate(p.givenOn).replace(/ \d{4}$/, "")} ${p.title}` : p.title, mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
+          <ScoreTimeline points={shown.map((p) => ({ id: p.id, label: chartLabel(p.title), mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
         )}
       </Section>
       <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and your ranking stay for the whole term." />
@@ -200,27 +214,35 @@ function PersonalDashboard({ v }: { v: StudentView }) {
   );
 }
 
-function signedChange(change: number) {
-  const text = displayMark(change);
-  return change > 0 ? `+${text}` : text;
-}
-
-function QuizChanges({ papers }: { papers: StudentView["papers"] }) {
-  const rows = [
-    ["Section quizzes", recentQuizChange(papers, "SQ")],
-    ["Chapter quizzes", recentQuizChange(papers, "CQ")],
-  ] as const;
+function PrintMarks({ v }: { v: TeacherView }) {
+  const [parts, setParts] = useState<Record<MarkPart, boolean>>({ A1: true, A2: true, A3: true });
+  const chosen = (["A1", "A2", "A3"] as const).filter((part) => parts[part]);
+  function download() {
+    if (chosen.length === 0) return;
+    const byId = new Map(v.websams.map((row) => [row.studentId, row]));
+    const rows = [...v.students].sort((a, b) => a.class_number - b.class_number || a.name.localeCompare(b.name)).map((student) => {
+      const mark = byId.get(student.id);
+      return { classNumber: student.class_number, name: student.name, a1: mark?.a1 ?? null, a2: mark?.a2 ?? null, a3: mark?.a3 ?? null };
+    });
+    const bytes = marksWorkbook(rows, chosen);
+    const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${`${v.cls.name} ${v.cls.term}`.replace(/[^\w.-]+/g, " ").trim()} marks.xlsx`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
   return (
-    <dl className="mb-4 grid gap-3 sm:grid-cols-2">
-      {rows.map(([label, change]) => (
-        <div key={label} className="rounded-md border bg-background px-4 py-3">
-          <dt className="text-sm text-muted-foreground">{label}</dt>
-          <dd className="mt-1 text-base">
-            {change ? `${change.older} to ${change.newer}, ${signedChange(change.change)} percentage points` : `Needs two ${label.toLowerCase()} with scores.`}
-          </dd>
-        </div>
+    <div className="flex flex-wrap items-center gap-4 rounded-lg border bg-card px-4 py-3">
+      <span className="text-sm font-medium">Print marks</span>
+      {(["A1", "A2", "A3"] as const).map((part) => (
+        <label key={part} className="flex items-center gap-2 text-sm">
+          <Checkbox checked={parts[part]} onCheckedChange={(checked) => setParts((current) => ({ ...current, [part]: checked === true }))} aria-label={`Include ${part}`} />
+          {part}
+        </label>
       ))}
-    </dl>
+      <Button type="button" onClick={download} disabled={chosen.length === 0}>Print marks</Button>
+    </div>
   );
 }
 

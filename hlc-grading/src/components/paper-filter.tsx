@@ -18,6 +18,7 @@ export function PaperFilter({
   onFocus,
   hint,
   groups = PAPER_GROUPS,
+  trailing,
 }: {
   selected: string[];
   onSelected: (ids: string[]) => void;
@@ -25,6 +26,7 @@ export function PaperFilter({
   onFocus?: (focus: MarkFocus) => void;
   hint: string;
   groups?: readonly { id: string; label: string }[];
+  trailing?: { label: string; pressed: boolean; onClick: () => void };
 }) {
   const groupIds = new Set(groups.map((group) => group.id));
   const picked = selected.filter((id) => groupIds.has(id));
@@ -44,6 +46,7 @@ export function PaperFilter({
               {group.label}
             </Chip>
           ))}
+          {trailing && <Chip pressed={trailing.pressed} onClick={trailing.onClick}>{trailing.label}</Chip>}
         </div>
       </div>
       {onFocus && focus && (

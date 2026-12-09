@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import {
   type Assessment, type Kind, type Score, type ScoreMap, type Student, assessmentStats, assessmentTop3, bestImprovement,
-  buildScoreMap, computeWebsams, continuousStanding, entryPct, homeworkACount, isTestKind, key, leaderboard, quizAbsence, requizItems, showsPaper2,
+  buildScoreMap, computeWebsams, continuousStanding, entryPct, homeworkACount, isTestKind, key, leaderboard, overallLeaderboard, quizAbsence, requizItems, showsPaper2,
 } from "./scoring";
 
 type Client = SupabaseClient<Database>;
@@ -125,6 +125,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
     top3: assessmentTop3(a, students, map).map((p) => ({ rank: p.rank, name: name(p.studentId), isMe: p.studentId === me.id })),
   }));
   const board = leaderboard(assessments, students, map);
+  const standing = overallLeaderboard(students, assessments, map);
   const mine = board.find((r) => r.studentId === me.id);
   const stats = new Map(assessments.filter((a) => a.kind === "HW" || isTestKind(a.kind)).map((a) => {
     const s = assessmentStats(a, students, map);
@@ -139,7 +140,8 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
     cq: tops("CQ"),
     papers: paperRows(assessments, me.id, map, stats),
     board: board.filter((r) => r.rank <= 3).map((r) => ({ rank: r.rank, name: name(r.studentId), total: r.total, sq: r.sq, cq: r.cq, isMe: r.studentId === me.id })),
-    card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: mine?.sq ?? 0, cq: mine?.cq ?? 0, rank: mine?.rank ?? null },
+    overallBoard: standing.map((r) => ({ rank: r.rank, name: r.name, isMe: r.studentId === me.id })),
+    card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: mine?.sq ?? 0, cq: mine?.cq ?? 0, rank: standing.find((r) => r.studentId === me.id)?.rank ?? null },
     requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
   };
 }
@@ -147,6 +149,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
 export interface NameHighlight {
   top3: { assessmentId: string; rank: number; name: string; isMe: boolean }[];
   board: { rank: number; name: string; total: number; sq: number; cq: number; isMe: boolean }[];
+  overallBoard: { rank: number; name: string; isMe: boolean }[];
   card: { sq: number; cq: number; rank: number | null };
 }
 
@@ -175,6 +178,11 @@ export function parseHighlight(value: Json): NameHighlight {
       total: Number(field(p, "total")),
       sq: Number(field(p, "sq") ?? 0),
       cq: Number(field(p, "cq") ?? 0),
+      isMe: field(p, "isMe") === true,
+    })),
+    overallBoard: list("overallBoard").map((p) => ({
+      rank: Number(field(p, "rank")),
+      name: String(field(p, "name") ?? ""),
       isMe: field(p, "isMe") === true,
     })),
     card: {
@@ -225,6 +233,7 @@ export function buildStudentViewSafe(d: Loaded, studentId: string, classes: { id
     cq: tops("CQ"),
     papers: paperRows(assessments, me.id, map, new Map(stats.map((s) => [s.assessmentId, s]))),
     board: highlights.board.filter((r) => r.rank <= 3),
+    overallBoard: highlights.overallBoard,
     card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: highlights.card.sq, cq: highlights.card.cq, rank: highlights.card.rank },
     requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
   };
