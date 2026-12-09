@@ -52,6 +52,14 @@ export function scoreSheetWarning(kind: Kind, total: number | null, entries: rea
   return problem ? SCORE_SHEET_WARNING : null;
 }
 
+/** The mark as entered. Homework is the letter. A blank stays empty. */
+export function enteredMark(kind: Kind, score: Score | undefined): string | number | null {
+  if (!score) return null;
+  if (kind === "HW") return score.absent ? "ABS" : (isGrade(score.grade) ? score.grade : null);
+  if (score.absent) return "ABS";
+  return score.score;
+}
+
 /** Percentage 0-100, "ABS", or null when blank. */
 export function entryPct(a: Assessment, s: Score | undefined): number | "ABS" | null {
   if (!s) return null;
@@ -223,6 +231,18 @@ export function computeA3(p1: number | "ABS" | null, p2: number | "ABS" | null):
 export function computeOverall(a1: number | null, a2: number | null, a3: number | null): number | null {
   if (a1 == null && a2 == null && a3 == null) return null;
   return (a1 ?? 0) * 0.2 + (a2 ?? 0) * 0.4 + (a3 ?? 0) * 0.4;
+}
+
+/** The A3, out of 200, that brings the report card to 100. A mark already at 100 has passed. */
+export function a3StillNeeded(a1: number | null, a2: number | null, a3: number | null): { passed: true } | { passed: false; needed: number } {
+  const overall = computeOverall(a1, a2, a3);
+  if (overall != null && overall >= 100) return { passed: true };
+  return { passed: false, needed: (100 - 0.2 * (a1 ?? 0) - 0.4 * (a2 ?? 0)) / 0.4 };
+}
+
+/** Places after 10th stay off the overall ranking list. A tie at 10th still shows. */
+export function topOverallPlaces<T extends { rank: number }>(rows: readonly T[]): T[] {
+  return rows.filter((row) => row.rank <= 10);
 }
 
 export function computeWebsams(studentId: string, assessments: Assessment[], map: ScoreMap): Websams {

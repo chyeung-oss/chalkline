@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, chartLabel, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, chartLabel, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -12,6 +12,17 @@ describe("scoring rules", () => {
   it("A3 uses 65/35 when paper 2 is filled, paper 1 alone otherwise", () => {
     expect(computeA3(80, 60)).toBeCloseTo((0.65 * 80 + 0.35 * 60) * 2);
     expect(computeA3(80, null)).toBe(160);
+  });
+  it("says what A3 is still needed for an overall of 100, or that the mark has passed", () => {
+    expect(a3StillNeeded(100, 100, null)).toEqual({ passed: false, needed: 100 });
+    expect(a3StillNeeded(200, 200, null)).toEqual({ passed: true });
+    expect(a3StillNeeded(100, 100, 100)).toEqual({ passed: true });
+    expect(a3StillNeeded(null, null, null)).toEqual({ passed: false, needed: 250 });
+  });
+  it("keeps only the top 10 places on the overall ranking", () => {
+    const rows = Array.from({ length: 12 }, (_, index) => ({ rank: index + 1, name: `S${index}` }));
+    expect(topOverallPlaces(rows).map((row) => row.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(topOverallPlaces([{ rank: 10, name: "A" }, { rank: 10, name: "B" }, { rank: 11, name: "C" }])).toHaveLength(2);
   });
   it("overall is 0.2 A1 + 0.4 A2 + 0.4 A3", () => {
     expect(computeOverall(100, 150, 200)).toBeCloseTo(20 + 60 + 80);

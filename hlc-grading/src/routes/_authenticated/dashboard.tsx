@@ -3,14 +3,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { useAppState, useView } from "@/lib/app-state";
-import { approveCorrection, deleteCorrectionPhoto, previewCorrectionRow, setCorrectionExcuses, setCorrectionReview, uploadCorrection } from "@/lib/grading.functions";
+import { useView } from "@/lib/app-state";
+import { approveCorrection, deleteCorrectionPhoto, previewCorrectionRow, setCorrectionExcuses, setCorrectionReview } from "@/lib/grading.functions";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
-import { marksWorkbook, type MarkPart } from "@/lib/marks-workbook";
-import { chartLabel, classAverageBeside, homeworkLetter, recentImprovement } from "@/lib/scoring";
+import { a3StillNeeded, chartLabel, classAverageBeside, displayMark, homeworkLetter, recentImprovement, topOverallPlaces } from "@/lib/scoring";
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -39,7 +38,6 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
   return (
     <div className="page-open space-y-6">
       <PageHeader title="Dashboard" subtitle={`${v.cls.name} ${v.cls.term}. Absence and the continuous mark. Choose a student above to open that student's own dashboard.`} />
-      <PrintMarks v={v} />
       <CorrectionExcuses v={v} />
       <Section title="HES detention" note="A deadline with no photo, a blank photo, the unmarked original, or a photo that does not correct the marked mistakes.">
         {v.hes.length === 0 ? <Empty>No student is on the HES list.</Empty> : (
@@ -133,31 +131,32 @@ function PersonalDashboard({ v }: { v: StudentView }) {
         <div className="border-l-4 border-primary bg-card px-5 py-6">
           <p className="text-sm text-muted-foreground">The mark that will appear on the report card</p>
           <p className="mt-2 font-serif text-6xl font-semibold leading-none text-primary">{fmt(v.websams.overall)}</p>
-          <p className="mt-3 text-sm text-muted-foreground">Out of 200.</p>
-          <dl className="mt-6 grid grid-cols-3 gap-4 border-t pt-4">
+          <p className="mt-2 text-sm text-muted-foreground">Out of 200.</p>
+          <dl className="mt-3 grid grid-cols-3 gap-3 border-t pt-3">
             {([
-              ["A1", "Term test", v.websams.a1, true],
-              ["A2", "Continuous work", v.websams.a2, false],
-              ["A3", "Final exam", v.websams.a3, true],
-            ] as const).map(([code, name, value, pendingWhenBlank]) => {
+              ["A1", v.websams.a1, true],
+              ["A2", v.websams.a2, false],
+              ["A3", v.websams.a3, true],
+            ] as const).map(([code, value, pendingWhenBlank]) => {
               const pending = pendingWhenBlank && value == null;
               return (
                 <div key={code}>
-                  <dt className="text-sm font-medium">{code}</dt>
-                  <dd className="text-sm text-muted-foreground">{name}</dd>
-                  <dd className={pending ? "mt-1 text-sm leading-5 text-muted-foreground" : "mt-1 font-serif text-2xl font-semibold"}>{pending ? "Not yet available" : fmt(value)}</dd>
+                  <dt className="text-sm font-medium leading-5">{code}</dt>
+                  <dd className="text-sm leading-5 text-muted-foreground">out of 200</dd>
+                  <dd className={pending ? "mt-0.5 text-sm leading-5 text-muted-foreground" : "mt-0.5 font-serif text-2xl font-semibold leading-none"}>{pending ? "Not yet available" : fmt(value)}</dd>
                 </div>
               );
             })}
           </dl>
+          <p className="mt-3 text-sm">{a3NeededLine(v.websams.a1, v.websams.a2, v.websams.a3)}</p>
         </div>
         <div className="rounded-lg border bg-card p-5">
           <h2 className="font-semibold">Overall ranking</h2>
           <p className="mt-3 font-serif text-5xl font-semibold leading-none text-primary">{v.card.rank == null ? "—" : placeWord(v.card.rank)}</p>
           <p className="mt-2 text-sm text-muted-foreground">{v.card.rank == null ? "Not available" : "From the report card mark, out of 200."}</p>
-          {v.overallBoard.length > 0 && (
-            <ol className="mt-4 max-h-72 overflow-y-auto border-t">
-              {v.overallBoard.map((row, index) => (
+          {topOverallPlaces(v.overallBoard).length > 0 && (
+            <ol className="mt-4 border-t">
+              {topOverallPlaces(v.overallBoard).map((row, index) => (
                 <li key={`${row.rank}-${row.name}-${index}`} className={cn("flex items-baseline gap-3 border-b py-2 text-sm last:border-b-0", row.isMe && "font-semibold text-primary")}>
                   <span className="w-8 tabular-nums text-muted-foreground">{row.rank}</span>
                   <span className="min-w-0 flex-1">{row.name}{row.isMe ? " (you)" : ""}</span>
@@ -209,60 +208,14 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           </div>
         )}
       </Section>
-      <Corrections papers={v.corrections} />
     </div>
   );
 }
 
-function PrintMarks({ v }: { v: TeacherView }) {
-  const [parts, setParts] = useState<Record<MarkPart, boolean>>({ A1: true, A2: true, A3: true });
-  const chosen = (["A1", "A2", "A3"] as const).filter((part) => parts[part]);
-  function download() {
-    if (chosen.length === 0) return;
-    const byId = new Map(v.websams.map((row) => [row.studentId, row]));
-    const rows = [...v.students].sort((a, b) => a.class_number - b.class_number || a.name.localeCompare(b.name)).map((student) => {
-      const mark = byId.get(student.id);
-      return { classNumber: student.class_number, name: student.name, a1: mark?.a1 ?? null, a2: mark?.a2 ?? null, a3: mark?.a3 ?? null };
-    });
-    const bytes = marksWorkbook(rows, chosen);
-    const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${`${v.cls.name} ${v.cls.term}`.replace(/[^\w.-]+/g, " ").trim()} marks.xlsx`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-4 rounded-lg border bg-card px-4 py-3">
-      <span className="text-sm font-medium">Print marks</span>
-      {(["A1", "A2", "A3"] as const).map((part) => (
-        <label key={part} className="flex items-center gap-2 text-sm">
-          <Checkbox checked={parts[part]} onCheckedChange={(checked) => setParts((current) => ({ ...current, [part]: checked === true }))} aria-label={`Include ${part}`} />
-          {part}
-        </label>
-      ))}
-      <Button type="button" onClick={download} disabled={chosen.length === 0}>Print marks</Button>
-    </div>
-  );
-}
-
-async function fileToJpeg(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Could not read that photo.");
-  ctx.drawImage(bitmap, 0, 0, width, height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-  if (!blob) throw new Error("Could not read that photo.");
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
+function a3NeededLine(a1: number | null, a2: number | null, a3: number | null) {
+  const need = a3StillNeeded(a1, a2, a3);
+  if (need.passed) return "You have passed.";
+  return `A3 still needed: ${displayMark(need.needed)} out of 200 to reach an overall of 100 out of 200.`;
 }
 
 function CorrectionExcuses({ v }: { v: TeacherView }) {
@@ -314,72 +267,6 @@ function CorrectionExcuses({ v }: { v: TeacherView }) {
             ))}
           </ul>
         </div>
-      )}
-    </Section>
-  );
-}
-
-function Corrections({ papers }: { papers: StudentView["corrections"] }) {
-  const { role, previewStudentId } = useAppState();
-  const qc = useQueryClient();
-  const send = useServerFn(uploadCorrection);
-  const upload = useMutation({
-    mutationFn: (input: { assessmentId: string; image: string; studentId?: string }) => send({ data: input }),
-    onSuccess: (result) => {
-      toast(result.message);
-      void qc.invalidateQueries({ queryKey: ["view"] });
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not upload"),
-  });
-  return (
-    <Section title="Corrections" note="A paper has more than one page. Add a photo of each page of the corrected original paper before the deadline.">
-      {papers.length === 0 ? <Empty>No correction deadline yet.</Empty> : (
-        <ul className="space-y-4">
-          {papers.map((paper) => (
-            <li key={paper.assessmentId} className="flex flex-wrap items-end justify-between gap-3 border-b pb-4 last:border-b-0 last:pb-0">
-              <div>
-                <AssessmentName name={paper.title} kind={paper.kind} />
-                <p className="mt-1 text-sm text-muted-foreground">Deadline {formatDate(paper.due)}</p>
-                {paper.pages > 0 ? <p className="mt-1 text-sm text-muted-foreground">{paper.pages === 1 ? "1 page saved." : `${paper.pages} pages saved.`}</p> : null}
-                <p className="mt-1 text-base">{paper.note}</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {paper.previews.map((preview, index) => (
-                    <img key={`${paper.assessmentId}:${index}`} src={`data:${preview.mime};base64,${preview.image}`} alt={`${paper.title}, page ${index + 1}`} className="max-h-64 max-w-full rounded-md border object-contain" />
-                  ))}
-                </div>
-              </div>
-              {paper.accepted ? null : <label className="block w-full max-w-sm text-base">
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/*"
-                  multiple
-                  className="block h-12 w-full cursor-pointer rounded-md border-2 border-foreground bg-transparent px-3 text-base file:mr-3 file:h-11 file:border-0 file:bg-transparent file:px-3 file:align-middle file:text-base"
-                  disabled={upload.isPending}
-                  aria-label={`Add pages for ${paper.title}`}
-                  onChange={(event) => {
-                    const files = [...(event.target.files ?? [])];
-                    event.target.value = "";
-                    if (!files.length) return;
-                    const studentId = role === "teacher" ? previewStudentId : null;
-                    if (role === "teacher" && !studentId) return;
-                    void (async () => {
-                      for (const file of files) {
-                        let image: string;
-                        try {
-                          image = await fileToJpeg(file);
-                        } catch (error) {
-                          toast.error(error instanceof Error ? error.message : "Could not read that photo.");
-                          return;
-                        }
-                        await upload.mutateAsync(studentId ? { assessmentId: paper.assessmentId, image, studentId } : { assessmentId: paper.assessmentId, image });
-                      }
-                    })();
-                  }}
-                />
-              </label>}
-            </li>
-          ))}
-        </ul>
       )}
     </Section>
   );

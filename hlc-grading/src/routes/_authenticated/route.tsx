@@ -74,13 +74,13 @@ function Shell() {
         { to: "/entry", label: "Data Entry" },
         { to: "/dashboard", label: "Dashboard" },
         { to: "/honors", label: "Honors" },
-        { to: "/requiz", label: "Re-quiz" },
-        { to: "/classes/new", label: "Add class" },
+        { to: "/requiz", label: "Quizzes" },
+        { to: "/classes/new", label: "Class Management" },
       ] as const
     : [
         { to: "/dashboard", label: "My dashboard" },
         { to: "/honors", label: "Honors" },
-        { to: "/requiz", label: "Re-quiz" },
+        { to: "/requiz", label: "Quizzes" },
       ] as const;
 
   const noClass = role === "teacher" && classes.data?.length === 0;
@@ -119,7 +119,7 @@ function Shell() {
                   {roster.data?.map((s) => <SelectItem key={s.id} value={s.id}>{s.class_number}. {s.name}</SelectItem>)}
                 </SelectContent>
               </Select>
-              {previewStudentId && <span className="text-xs">Dashboard, Honors and Re-quiz now show this student's screen.</span>}
+              {previewStudentId && <span className="text-xs">Dashboard, Honors and Quizzes now show this student's screen.</span>}
             </div>
           </div>
         )}

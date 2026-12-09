@@ -4,12 +4,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { latestGoogleAccessToken, supabase } from "@/integrations/supabase/client";
-import { useView } from "@/lib/app-state";
-import { sendRequizRequests, setRequizDone } from "@/lib/grading.functions";
+import { useAppState, useView } from "@/lib/app-state";
+import { sendRequizRequests, setRequizDone, uploadCorrection } from "@/lib/grading.functions";
 import { clearConfirmedPairs, googleRedirectError, readConfirmedPairs, safeMailError, saveConfirmedPairs, teacherMailConsent, type MailPair } from "@/lib/google-auth";
 import { requizAddress, requizMessage } from "@/lib/scoring";
 import { AssessmentName, Empty, Mark, PageHeader, Section, tableCls } from "@/components/portal";
-import { NonDataState, StudentClassPicker, type TeacherView } from "@/components/view-states";
+import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -17,21 +17,44 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authenticated/requiz")({
-  head: () => ({ meta: [{ title: "Re-quiz tracker, HLC Grading Portal" }, { name: "description", content: "Students under 50% or absent on section and chapter quizzes." }] }),
+  head: () => ({ meta: [{ title: "Quizzes, HLC Grading Portal" }, { name: "description", content: "Upload a correction, or see which quizzes still need a re-quiz." }] }),
   component: RequizPage,
 });
 
 function RequizPage() {
   const q = useView();
-  if (q.isPending) return <><PageHeader title="Re-quiz tracker" /><Empty>Loading…</Empty></>;
-  if (q.isError) return <><PageHeader title="Re-quiz tracker" /><Empty>Could not load. Please refresh.</Empty></>;
+  if (q.isPending) return <><PageHeader title="Quizzes" /><Empty>Loading…</Empty></>;
+  if (q.isError) return <><PageHeader title="Quizzes" /><Empty>Could not load. Please refresh.</Empty></>;
   const v = q.data;
   if (v.role === "teacher") return <TeacherRequiz v={v} />;
-  if (v.role === "student") {
-    return (
-      <div className="page-open space-y-6">
-        <PageHeader title="My re-quizzes" subtitle="Quizzes under 50% or missed that still need a re-quiz." actions={<StudentClassPicker v={v} />} />
-        <Section title="Pending">
+  if (v.role === "student") return <StudentQuizzes v={v} />;
+  return <><PageHeader title="Quizzes" /><NonDataState v={v} /></>;
+}
+
+function QuizTabs({ tab, onChange }: { tab: "upload" | "progress"; onChange: (tab: "upload" | "progress") => void }) {
+  const tabs = [
+    ["upload", "Upload corrections"],
+    ["progress", "Re-quiz progress"],
+  ] as const;
+  return (
+    <div role="tablist" aria-label="Quizzes" className="flex flex-wrap gap-2">
+      {tabs.map(([id, label]) => (
+        <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => onChange(id)} className={tab === id ? "inline-flex min-h-11 items-center rounded-md border border-primary bg-primary px-4 text-base text-primary-foreground" : "inline-flex min-h-11 items-center rounded-md border bg-secondary px-4 text-base"}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StudentQuizzes({ v }: { v: StudentView }) {
+  const [tab, setTab] = useState<"upload" | "progress">("upload");
+  return (
+    <div className="page-open space-y-6">
+      <PageHeader title="Quizzes" subtitle="Upload a correction, or see which quizzes still need a re-quiz." actions={<StudentClassPicker v={v} />} />
+      <QuizTabs tab={tab} onChange={setTab} />
+      {tab === "upload" ? <UploadCorrections papers={v.corrections} /> : (
+        <Section title="Re-quiz progress" note="A quiz under 50%, or a quiz you missed.">
           {v.requiz.length === 0 ? <Empty>Nothing pending.</Empty> : (
             <div className="overflow-x-auto">
               <table className={tableCls}>
@@ -41,15 +64,106 @@ function RequizPage() {
             </div>
           )}
         </Section>
-      </div>
-    );
-  }
-  return <><PageHeader title="Re-quiz tracker" /><NonDataState v={v} /></>;
+      )}
+    </div>
+  );
+}
+
+function formatDate(iso: string | null) {
+  if (!iso) return "—";
+  const [year, month, day] = iso.split("-");
+  return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+async function fileToJpeg(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not read that photo.");
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  if (!blob) throw new Error("Could not read that photo.");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+function UploadCorrections({ papers }: { papers: StudentView["corrections"] }) {
+  const { role, previewStudentId } = useAppState();
+  const qc = useQueryClient();
+  const send = useServerFn(uploadCorrection);
+  const upload = useMutation({
+    mutationFn: (input: { assessmentId: string; image: string; studentId?: string }) => send({ data: input }),
+    onSuccess: (result) => {
+      toast(result.message);
+      void qc.invalidateQueries({ queryKey: ["view"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not upload"),
+  });
+  return (
+    <Section title="Upload corrections" note="Add a photo of each corrected page before the deadline. Homework does not need a photo.">
+      {papers.length === 0 ? <Empty>No correction to upload.</Empty> : (
+        <ul className="space-y-4">
+          {papers.map((paper) => (
+            <li key={paper.assessmentId} className="flex flex-wrap items-end justify-between gap-3 border-b pb-4 last:border-b-0 last:pb-0">
+              <div>
+                <AssessmentName name={paper.title} kind={paper.kind} />
+                <p className="mt-1 text-sm text-muted-foreground">Deadline {formatDate(paper.due)}</p>
+                {paper.pages > 0 ? <p className="mt-1 text-sm text-muted-foreground">{paper.pages === 1 ? "1 page saved." : `${paper.pages} pages saved.`}</p> : null}
+                <p className="mt-1 text-base">{paper.note}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {paper.previews.map((preview, index) => (
+                    <img key={`${paper.assessmentId}:${index}`} src={`data:${preview.mime};base64,${preview.image}`} alt={`${paper.title}, page ${index + 1}`} className="max-h-64 max-w-full rounded-md border object-contain" />
+                  ))}
+                </div>
+              </div>
+              {paper.accepted ? null : <label className="block w-full max-w-sm text-base">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/*"
+                  multiple
+                  className="block h-12 w-full cursor-pointer rounded-md border-2 border-foreground bg-transparent px-3 text-base file:mr-3 file:h-11 file:border-0 file:bg-transparent file:px-3 file:align-middle file:text-base"
+                  disabled={upload.isPending}
+                  aria-label={`Add pages for ${paper.title}`}
+                  onChange={(event) => {
+                    const files = [...(event.target.files ?? [])];
+                    event.target.value = "";
+                    if (!files.length) return;
+                    const studentId = role === "teacher" ? previewStudentId : null;
+                    if (role === "teacher" && !studentId) return;
+                    void (async () => {
+                      for (const file of files) {
+                        let image: string;
+                        try {
+                          image = await fileToJpeg(file);
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Could not read that photo.");
+                          return;
+                        }
+                        await upload.mutateAsync(studentId ? { assessmentId: paper.assessmentId, image, studentId } : { assessmentId: paper.assessmentId, image });
+                      }
+                    })();
+                  }}
+                />
+              </label>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
 }
 
 const rowKey = (r: { assessmentId: string; studentId: string }) => `${r.assessmentId}:${r.studentId}`;
 
 function TeacherRequiz({ v }: { v: TeacherView }) {
+  const [tab, setTab] = useState<"upload" | "progress">("progress");
   const [showDone, setShowDone] = useState(false);
   const [quizId, setQuizId] = useState("all");
   const [picked, setPicked] = useState<string[]>([]);
@@ -167,9 +281,11 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
   const toggle = (key: string, on: boolean) => setPicked((current) => on ? [...new Set([...current, key])] : current.filter((item) => item !== key));
   return (
     <div className="page-open space-y-6">
-      <PageHeader title="Re-quiz tracker" subtitle={`${v.cls.name} ${v.cls.term}. ${pending} pending. Email only the rows you select.`}
-        actions={<div className="flex items-center gap-2"><Switch id="done" checked={showDone} onCheckedChange={setShowDone} /><Label htmlFor="done">Show completed</Label></div>} />
-      <Section title="Under 50% or absent" note="Choose a quiz, tick the students, then confirm. The rest of the class is not emailed.">
+      <PageHeader title="Quizzes" subtitle={`${v.cls.name} ${v.cls.term}. ${pending} pending. Email only the rows you select.`}
+        actions={tab === "progress" ? <div className="flex items-center gap-2"><Switch id="done" checked={showDone} onCheckedChange={setShowDone} /><Label htmlFor="done">Show completed</Label></div> : undefined} />
+      <QuizTabs tab={tab} onChange={setTab} />
+      {tab === "upload" ? <Section title="Upload corrections" note="Students upload their own corrections. Homework does not need a photo."><p className="text-sm text-muted-foreground">Photos arrive on the Dashboard after a student uploads them.</p></Section> : (
+      <Section title="Re-quiz progress" note="Choose a quiz, tick the students, then confirm. The rest of the class is not emailed.">
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <div className="space-y-1">
             <Label htmlFor="requiz-quiz" className="text-sm">Quiz</Label>
@@ -228,6 +344,7 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
           </div>
         )}
       </Section>
+      )}
     </div>
   );
 

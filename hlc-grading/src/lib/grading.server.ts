@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import {
   type Assessment, type Kind, type Score, type ScoreMap, type Student, assessmentStats, assessmentTop3, bestImprovement,
-  buildScoreMap, computeWebsams, continuousStanding, entryPct, homeworkACount, isTestKind, key, leaderboard, overallLeaderboard, quizAbsence, requizItems, showsPaper2,
+  buildScoreMap, computeWebsams, continuousStanding, entryPct, homeworkACount, isTestKind, key, leaderboard, overallLeaderboard, quizAbsence, requizItems, showsPaper2, topOverallPlaces,
 } from "./scoring";
 
 type Client = SupabaseClient<Database>;
@@ -140,7 +140,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
     cq: tops("CQ"),
     papers: paperRows(assessments, me.id, map, stats),
     board: board.filter((r) => r.rank <= 3).map((r) => ({ rank: r.rank, name: name(r.studentId), total: r.total, sq: r.sq, cq: r.cq, isMe: r.studentId === me.id })),
-    overallBoard: standing.map((r) => ({ rank: r.rank, name: r.name, isMe: r.studentId === me.id })),
+    overallBoard: topOverallPlaces(standing).map((r) => ({ rank: r.rank, name: r.name, isMe: r.studentId === me.id })),
     card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: mine?.sq ?? 0, cq: mine?.cq ?? 0, rank: standing.find((r) => r.studentId === me.id)?.rank ?? null },
     requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
   };
@@ -233,7 +233,7 @@ export function buildStudentViewSafe(d: Loaded, studentId: string, classes: { id
     cq: tops("CQ"),
     papers: paperRows(assessments, me.id, map, new Map(stats.map((s) => [s.assessmentId, s]))),
     board: highlights.board.filter((r) => r.rank <= 3),
-    overallBoard: highlights.overallBoard,
+    overallBoard: topOverallPlaces(highlights.overallBoard),
     card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: highlights.card.sq, cq: highlights.card.cq, rank: highlights.card.rank },
     requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
   };

@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
-import { GRADES, KINDS, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
+import { GRADES, KINDS, computeWebsams, enteredMark, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
 
@@ -34,6 +34,37 @@ export const listClasses = createServerFn({ method: "GET" })
     const { data, error } = await context.supabase.from("classes").select("id,name,term,created_at").order("created_at", { ascending: false });
     if (error) throw new Error("Could not load classes");
     return data.map((c) => ({ id: c.id, label: classLabel(c) }));
+  });
+
+export const getPrintMarks = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ classIds: z.array(z.string().uuid()).min(1).max(20) }).parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const classes = [];
+    for (const classId of [...new Set(data.classIds)]) {
+      const loaded = await loadClass(context.supabase, classId);
+      if (!loaded) continue;
+      const students = [...loaded.students].sort((a, b) => a.class_number - b.class_number || a.name.localeCompare(b.name));
+      classes.push({
+        name: loaded.cls.name,
+        term: loaded.cls.term,
+        paperTitles: loaded.assessments.map((paper) => paper.title),
+        students: students.map((student) => {
+          const mark = computeWebsams(student.id, loaded.assessments, loaded.map);
+          return {
+            name: student.name,
+            className: loaded.cls.name,
+            classNumber: student.class_number,
+            a1: mark.a1,
+            a2: mark.a2,
+            a3: mark.a3,
+            papers: loaded.assessments.map((paper) => enteredMark(paper.kind, loaded.map.get(key(paper.id, student.id)))),
+          };
+        }),
+      });
+    }
+    return classes;
   });
 
 export const getRoster = createServerFn({ method: "GET" })
