@@ -25,10 +25,21 @@ export function StudentPortrait() {
   const saveFn = useServerFn(savePortrait);
   const save = useMutation({
     mutationFn: (image: string) => saveFn({ data: { image } }),
+    onMutate: () => {
+      const previous = queryClient.getQueryData(["portrait"]);
+      queryClient.setQueryData(["portrait"], { image: null, status: "pending" as const });
+      return { previous };
+    },
     onSuccess: (result) => {
       queryClient.setQueryData(["portrait"], { image: result.image, status: "ready" as const });
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save your picture."),
+    onError: (error, _image, context) => {
+      const message = error instanceof Error ? error.message : "Could not save your picture.";
+      if (message === "Upload a JPEG or PNG photo." || message === "Only a student can save a profile picture.") {
+        queryClient.setQueryData(["portrait"], context?.previous);
+      }
+      toast.error(message);
+    },
   });
   const pending = save.isPending || portrait.data?.status === "pending";
   const src = pending ? null : portraitSrc(portrait.data?.image);
