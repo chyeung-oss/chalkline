@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { encode as encodeJpeg, decode as decodeJpeg } from "jpeg-js";
-import { PORTRAIT_EDGE, fitPortrait, fitPortraitJpeg } from "@/lib/portrait";
+import { PORTRAIT_EDGE, characterChoice, fitPortrait, fitPortraitJpeg, portraitJpeg, readsAsGirl } from "@/lib/portrait";
 
 function fill(width: number, height: number, paint: (x: number, y: number, data: Uint8Array, offset: number) => void) {
   const data = new Uint8Array(width * height * 4);
@@ -40,5 +40,37 @@ describe("profile picture", () => {
     expect(raw.width).toBe(PORTRAIT_EDGE);
     expect(raw.height).toBe(PORTRAIT_EDGE);
     expect(fitPortraitJpeg(new Uint8Array([1, 2, 3]))).toBeNull();
+  });
+
+  it("replaces the photo with a character still", () => {
+    const boy = fill(80, 80, (x, y, data, offset) => {
+      const face = Math.hypot(x - 40, y - 34) < 22;
+      data[offset] = face ? 214 : 210;
+      data[offset + 1] = face ? 164 : 210;
+      data[offset + 2] = face ? 132 : 210;
+      data[offset + 3] = 255;
+    });
+    const girl = fill(80, 80, (x, y, data, offset) => {
+      const hair = x < 14 || x > 65;
+      data[offset] = hair ? 30 : 220;
+      data[offset + 1] = hair ? 24 : 190;
+      data[offset + 2] = hair ? 20 : 170;
+      data[offset + 3] = 255;
+    });
+    expect(readsAsGirl(boy, 80, 80)).toBe(false);
+    expect(readsAsGirl(girl, 80, 80)).toBe(true);
+    expect(["mario", "luigi", "wario", "waluigi", "toad"]).toContain(characterChoice("math", boy, 80, 80));
+    expect(["peach", "daisy"]).toContain(characterChoice("math", girl, 80, 80));
+    const encoded = encodeJpeg({ data: boy, width: 80, height: 80 }, 90);
+    const bytes = encoded.data instanceof Uint8Array ? encoded.data : new Uint8Array(encoded.data);
+    const still = portraitJpeg(bytes, "math");
+    const crop = fitPortraitJpeg(bytes);
+    expect(still?.[0]).toBe(0xff);
+    expect(still?.[1]).toBe(0xd8);
+    expect(still).not.toEqual(crop);
+    const raw = decodeJpeg(still!, { useTArray: true, formatAsRGBA: true });
+    expect(raw.width).toBe(PORTRAIT_EDGE);
+    const face = (raw.data[(500 * PORTRAIT_EDGE + 500) * 4] ?? 0) + (raw.data[(500 * PORTRAIT_EDGE + 500) * 4 + 1] ?? 0);
+    expect(face).not.toBe(214 + 164);
   });
 });

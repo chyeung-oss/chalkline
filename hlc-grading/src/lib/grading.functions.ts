@@ -102,7 +102,7 @@ export const savePortrait = createServerFn({ method: "POST" })
     }, { onConflict: "student_number" });
     if (mark.error) throw new Error("Could not save your picture.");
     try {
-      const cartoon = portraitJpeg(new Uint8Array(bytes));
+      const cartoon = portraitJpeg(new Uint8Array(bytes), id.studentNumber);
       if (!cartoon) throw new Error("Could not read that photo.");
       const stored = await context.supabase.storage.from("portraits").upload(path, cartoon, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
       if (stored.error) throw new Error("Could not store your picture.");
