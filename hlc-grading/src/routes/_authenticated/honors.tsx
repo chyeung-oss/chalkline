@@ -168,7 +168,7 @@ function TeacherHonors({ v }: { v: TeacherView }) {
 
 function StudentHonors({ v }: { v: StudentView }) {
   const portrait = useOwnPortrait();
-  const minePortrait = portraitSrc(portrait.data?.image);
+  const minePortrait = portrait.data?.status === "pending" ? null : portraitSrc(portrait.data?.image);
   const [selected, setSelected] = useState<string[]>([]);
   const [mine, setMine] = useState(false);
   const papers = useRef<HTMLDivElement>(null);

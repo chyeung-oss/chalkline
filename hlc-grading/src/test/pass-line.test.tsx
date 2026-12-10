@@ -15,7 +15,7 @@ describe("pass line", () => {
     const lines = passCheerLines("Ada", false);
     const shown = lines.filter((line) => screen.queryByText(line));
     expect(shown).toEqual([shown[0]]);
-    expect(screen.getByText("A3 still needed: 50.0 out of 200.")).toBeInTheDocument();
+    expect(screen.getByText("You just need to get 50.0 for your Exam to pass!")).toBeInTheDocument();
     expect(screen.queryByText(/80/)).not.toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(20000); });
     expect(screen.getByText(shown[0]!)).toBeInTheDocument();
@@ -28,16 +28,17 @@ describe("pass line", () => {
     const shown = lines.filter((line) => screen.queryByText(line));
     expect(shown).toHaveLength(1);
     expect(screen.queryByText(/A3 still needed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/You just need/)).not.toBeInTheDocument();
     expect(screen.queryByText(/add oil/)).not.toBeInTheDocument();
   });
 
   it("shows the same line again on the next render in this visit", () => {
-    sessionStorage.setItem("hlc-pass-line:needed:Ada", "Ada, 5 hou fong hei ah.");
+    sessionStorage.setItem("hlc-pass-line:needed:Ada", "Ada, 5 hou fong hei ah! 🙌");
     const { unmount } = render(<PassLine name="Ada" a1={160} a2={120} a3={null} />);
-    expect(screen.getByText("Ada, 5 hou fong hei ah.")).toBeInTheDocument();
+    expect(screen.getByText("Ada, 5 hou fong hei ah! 🙌")).toBeInTheDocument();
     unmount();
     render(<PassLine name="Ada" a1={160} a2={120} a3={null} />);
-    expect(screen.getByText("Ada, 5 hou fong hei ah.")).toBeInTheDocument();
+    expect(screen.getByText("Ada, 5 hou fong hei ah! 🙌")).toBeInTheDocument();
     expect(screen.queryByText("Ada, add oil ah.")).not.toBeInTheDocument();
   });
 });

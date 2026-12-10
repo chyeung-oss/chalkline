@@ -20,24 +20,24 @@ describe("scoring rules", () => {
     expect(a3StillNeeded(null, null, null)).toEqual({ passed: false, needed: 250 });
     const needed = a3StillNeeded(160, 120, null);
     expect(needed).toEqual({ passed: false, needed: 50 });
-    expect(a3StillNeededLine(needed.passed ? 0 : needed.needed)).toBe("A3 still needed: 50.0 out of 200.");
+    expect(a3StillNeededLine(needed.passed ? 0 : needed.needed)).toBe("You just need to get 50.0 for your Exam to pass!");
     expect(passCheerLines("Ada", false)).toEqual([
-      "Ada, add oil ah.",
-      "Ada, ga yau ah.",
-      "Ada, cha siu siu ja.",
-      "Ada, 5 hou fong hei ah.",
+      "Ada, add oil ah! 💪",
+      "Ada, ga yau ah! 🔥",
+      "Ada, cha siu siu ja! ✨",
+      "Ada, 5 hou fong hei ah! 🙌",
     ]);
     expect(passCheerLines("Ada", true)).toEqual([
-      "Ada, hou lek lek ah nei. You have passed.",
-      "Ada, ho sai lei ah. You have passed.",
-      "Ada, dim gai nei gum ging geh? You have passed.",
+      "Ada, hou lek lek ah nei! 🎉",
+      "Ada, ho sai lei ah! ⭐",
+      "Ada, dim gai nei gum ging geh?! 😎",
     ]);
     expect([...passCheerLines("Ada", false), ...passCheerLines("Ada", true), a3StillNeededLine(50)].join(" ")).not.toMatch(/[\u3400-\u9fff]/);
     const store = new Map<string, string>();
     const memory = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } };
-    expect(visitPassLine("Ada", false, memory, 0.99)).toBe("Ada, 5 hou fong hei ah.");
-    expect(visitPassLine("Ada", false, memory, 0)).toBe("Ada, 5 hou fong hei ah.");
-    expect(visitPassLine("Ada", true, memory, 0)).toBe("Ada, hou lek lek ah nei. You have passed.");
+    expect(visitPassLine("Ada", false, memory, 0.99)).toBe("Ada, 5 hou fong hei ah! 🙌");
+    expect(visitPassLine("Ada", false, memory, 0)).toBe("Ada, 5 hou fong hei ah! 🙌");
+    expect(visitPassLine("Ada", true, memory, 0)).toBe("Ada, hou lek lek ah nei! 🎉");
   });
   it("keeps only the top 10 places on the overall ranking", () => {
     const rows = Array.from({ length: 12 }, (_, index) => ({ rank: index + 1, name: `S${index}` }));

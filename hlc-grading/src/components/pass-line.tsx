@@ -7,8 +7,8 @@ export function PassLine({ name, a1, a2, a3 }: { name: string; a1: number | null
   const line = useMemo(() => visitPassLine(name, need.passed, sessionStorage, Math.random()), [name, need.passed]);
   return (
     <div className="mt-4 rounded-md bg-primary/10 px-4 py-3">
-      <p className="pass-line font-serif text-2xl font-semibold leading-tight text-primary">{line}</p>
-      {!need.passed && <p className="mt-2 text-lg font-semibold leading-snug">{a3StillNeededLine(need.needed)}</p>}
+      {!need.passed && <p className="text-lg font-semibold leading-snug">{a3StillNeededLine(need.needed)}</p>}
+      <p className={need.passed ? "pass-line font-serif text-2xl font-semibold leading-tight text-primary" : "pass-line mt-2 font-serif text-2xl font-semibold leading-tight text-primary"}>{line}</p>
     </div>
   );
 }

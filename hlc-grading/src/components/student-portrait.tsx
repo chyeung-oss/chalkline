@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { getPortrait, savePortrait } from "@/lib/grading.functions";
-import { cn } from "@/lib/utils";
 
 export function useOwnPortrait() {
   const getFn = useServerFn(getPortrait);
@@ -27,17 +26,20 @@ export function StudentPortrait() {
   const save = useMutation({
     mutationFn: (image: string) => saveFn({ data: { image } }),
     onSuccess: (result) => {
-      queryClient.setQueryData(["portrait"], { image: result.image });
+      queryClient.setQueryData(["portrait"], { image: result.image, status: "ready" as const });
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save your picture."),
   });
-  const src = portraitSrc(portrait.data?.image);
+  const pending = save.isPending || portrait.data?.status === "pending";
+  const src = pending ? null : portraitSrc(portrait.data?.image);
   return (
-    <label className={cn("relative inline-flex size-32 cursor-pointer items-center justify-center overflow-hidden rounded-md border bg-muted", save.isPending && "opacity-70")} aria-label={src ? "Your profile picture" : "Add your profile picture"}>
-      {src ? (
+    <label className="relative inline-flex size-32 cursor-pointer items-center justify-center overflow-hidden rounded-md border bg-muted" aria-label={pending ? "Verification in process." : src ? "Your profile picture" : "Add your profile picture"}>
+      {pending ? (
+        <span className="px-3 text-center text-sm font-medium">Verification in process.</span>
+      ) : src ? (
         <img src={src} alt="" className="size-full object-cover" />
       ) : (
-        <span className="px-2 text-center text-sm text-muted-foreground">{save.isPending ? "Saving" : "Photo"}</span>
+        <span className="px-2 text-center text-sm text-muted-foreground">Photo</span>
       )}
       <input
         type="file"

@@ -120,7 +120,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [focus, setFocus] = useState<MarkFocus>("all");
   const portrait = useOwnPortrait();
-  const minePortrait = portraitSrc(portrait.data?.image);
+  const minePortrait = portrait.data?.status === "pending" ? null : portraitSrc(portrait.data?.image);
   const topIds = new Set([...v.sq, ...v.cq].filter((quiz) => quiz.top3.some((place) => place.isMe)).map((quiz) => quiz.id));
   const shown = visiblePapers(v.papers.map((paper) => ({ ...paper, group: paperGroup(paper.kind), top3: topIds.has(paper.id) })), selected, focus);
   const mark = (p: StudentView["papers"][number]) => {

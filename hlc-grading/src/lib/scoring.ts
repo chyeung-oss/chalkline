@@ -244,16 +244,16 @@ export function a3StillNeeded(a1: number | null, a2: number | null, a3: number |
 export function passCheerLines(name: string, passed: boolean): string[] {
   if (passed) {
     return [
-      `${name}, hou lek lek ah nei. You have passed.`,
-      `${name}, ho sai lei ah. You have passed.`,
-      `${name}, dim gai nei gum ging geh? You have passed.`,
+      `${name}, hou lek lek ah nei! 🎉`,
+      `${name}, ho sai lei ah! ⭐`,
+      `${name}, dim gai nei gum ging geh?! 😎`,
     ];
   }
   return [
-    `${name}, add oil ah.`,
-    `${name}, ga yau ah.`,
-    `${name}, cha siu siu ja.`,
-    `${name}, 5 hou fong hei ah.`,
+    `${name}, add oil ah! 💪`,
+    `${name}, ga yau ah! 🔥`,
+    `${name}, cha siu siu ja! ✨`,
+    `${name}, 5 hou fong hei ah! 🙌`,
   ];
 }
 
@@ -271,7 +271,7 @@ export function visitPassLine(name: string, passed: boolean, store: { getItem(ke
 
 /** The A3 still required, out of 200. The number is the calculated mark, shown to one decimal. */
 export function a3StillNeededLine(needed: number): string {
-  return `A3 still needed: ${displayMark(needed)} out of 200.`;
+  return `You just need to get ${displayMark(needed)} for your Exam to pass!`;
 }
 
 /** Places after 10th stay off the overall ranking list. A tie at 10th still shows. */

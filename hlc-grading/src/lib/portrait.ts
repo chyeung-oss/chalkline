@@ -1,16 +1,8 @@
 import { encode as encodeJpeg } from "jpeg-js";
 import { decodeCorrectionImage } from "./correction";
 
-/** Profile pictures are a sharp square. The old 24-block redraw is not used. */
+/** Profile pictures are a sharp square. No block redraw and no outside image key. */
 export const PORTRAIT_EDGE = 1080;
-
-const AVATAR_PROMPT = [
-  "Colorful cartoon portrait. Clean illustration, smooth edges, high resolution. Not pixel art and not an 8-bit mosaic.",
-  "Portrait of the person from the reference image. Preserve identity: face shape, age, ethnicity, hair, distinguishing features. Apply the style's palette, lighting, and composition to the surrounding environment and clothing — but the face stays recognizably the same person.",
-  "Framing: tight headshot — face fills 60-70% of frame, top of head near frame edge, shoulders cropped at the bottom. Minimal background.",
-  "Aspect ratio: 1:1",
-  "Size: 1080×1080",
-].join("\n\n");
 
 function clamp(value: number, max: number): number {
   return Math.min(max, Math.max(0, value));
@@ -39,7 +31,7 @@ function sample(pixels: Uint8Array, width: number, height: number, x: number, y:
   return [mix(0), mix(1), mix(2)];
 }
 
-/** Center-crop and scale the photo to a sharp square. This is the picture the avatar step starts from. */
+/** Center-crop and scale the photo to a sharp square. */
 export function fitPortrait(pixels: Uint8Array, width: number, height: number): Uint8Array {
   const side = Math.min(width, height);
   const originX = (width - side) / 2;
@@ -71,45 +63,7 @@ export function fitPortraitJpeg(bytes: Uint8Array): Uint8Array | null {
   return jpegBytes(fitPortrait(image.data, image.width, image.height), 90);
 }
 
-/**
- * Avatar-maker cartoon: one square, identity kept, nano-banana-pro.
- * A missing key or a failed call returns null so the sharp photo can still be stored.
- */
-export async function avatarMakerCartoon(jpeg: Uint8Array): Promise<Uint8Array | null> {
-  const key = process.env["GEMINI_API_KEY"];
-  if (!key) return null;
-  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image:generateContent", {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": key },
-    signal: AbortSignal.timeout(60_000),
-    body: JSON.stringify({
-      contents: [{
-        parts: [
-          { inline_data: { mime_type: "image/jpeg", data: Buffer.from(jpeg).toString("base64") } },
-          { text: AVATAR_PROMPT },
-        ],
-      }],
-      generationConfig: {
-        responseModalities: ["TEXT", "IMAGE"],
-        imageConfig: { aspectRatio: "1:1", imageSize: "1K" },
-      },
-    }),
-  });
-  if (!response.ok) return null;
-  const body = await response.json() as {
-    candidates?: { content?: { parts?: { inline_data?: { data?: string }; inlineData?: { data?: string } }[] } }[];
-  };
-  const parts = body.candidates?.[0]?.content?.parts ?? [];
-  const raw = parts.map((part) => part.inline_data?.data ?? part.inlineData?.data).find((item): item is string => !!item);
-  if (!raw) return null;
-  const drawn = Buffer.from(raw, "base64");
-  return fitPortraitJpeg(new Uint8Array(drawn));
-}
-
-/** The stored profile picture. Cartoon when the avatar model is available, otherwise the sharp square photo. */
-export async function portraitJpeg(bytes: Uint8Array): Promise<Uint8Array | null> {
-  const fitted = fitPortraitJpeg(bytes);
-  if (!fitted) return null;
-  const cartoon = await avatarMakerCartoon(fitted);
-  return cartoon ?? fitted;
+/** The stored profile picture for a new upload. A photo that cannot be read stays unstored. */
+export function portraitJpeg(bytes: Uint8Array): Uint8Array | null {
+  return fitPortraitJpeg(bytes);
 }

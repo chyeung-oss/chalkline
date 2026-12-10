@@ -43,9 +43,9 @@ export type Database = {
         ];
       };
       portraits: {
-        Row: { storage_path: string; student_number: string; updated_at: string };
-        Insert: { storage_path: string; student_number: string; updated_at?: string };
-        Update: { storage_path?: string; student_number?: string; updated_at?: string };
+        Row: { status: string; storage_path: string; student_number: string; updated_at: string };
+        Insert: { status?: string; storage_path: string; student_number: string; updated_at?: string };
+        Update: { status?: string; storage_path?: string; student_number?: string; updated_at?: string };
         Relationships: [];
       };
       students: {
