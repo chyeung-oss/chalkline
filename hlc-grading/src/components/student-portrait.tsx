@@ -18,7 +18,7 @@ export function PortraitMark({ src }: { src: string | null }) {
   return <img src={src} alt="" className="size-8 shrink-0 rounded-sm object-cover" />;
 }
 
-/** The signed-in student's picture, under Sign out. */
+/** The signed-in student's picture, on the welcome row. */
 export function StudentPortrait() {
   const queryClient = useQueryClient();
   const portrait = useOwnPortrait();

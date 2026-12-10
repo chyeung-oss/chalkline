@@ -12,7 +12,7 @@ import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } 
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
 import { chartLabel, classAverageBeside, homeworkLetter, recentImprovement, topOverallPlaces } from "@/lib/scoring";
-import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
+import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -32,8 +32,6 @@ function DashboardPage() {
   if (v.role === "student") return <PersonalDashboard v={v} />;
   return <><PageHeader title="Dashboard" /><NonDataState v={v} /></>;
 }
-
-const label = (c: { name: string; term: string }) => `${c.name} ${c.term}`;
 
 function TeacherDashboard({ v }: { v: TeacherView }) {
   const quizzes = v.absence.some((row) => row.absent + row.sat > 0) || v.sq.length + v.cq.length > 0;
@@ -130,7 +128,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
   };
   return (
     <div className="page-open space-y-6">
-      <PageHeader title={`Welcome back ${v.me.name}`} subtitle={`${v.me.class_label}, no. ${v.me.class_number}, ${label(v.cls)}`} actions={<StudentClassPicker v={v} />} />
+      <StudentWelcome v={v} />
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
         <div className="border-l-4 border-primary bg-card px-5 py-6">
           <p className="text-sm text-muted-foreground">The mark that will appear on the report card</p>

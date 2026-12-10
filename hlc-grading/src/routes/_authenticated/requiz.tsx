@@ -9,7 +9,7 @@ import { sendRequizRequests, setRequizDone, uploadCorrection } from "@/lib/gradi
 import { clearConfirmedPairs, googleRedirectError, readConfirmedPairs, safeMailError, saveConfirmedPairs, teacherMailConsent, type MailPair } from "@/lib/google-auth";
 import { requizAddress, requizMessage } from "@/lib/scoring";
 import { AssessmentName, Empty, Mark, PageHeader, Section, tableCls } from "@/components/portal";
-import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
+import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -51,7 +51,8 @@ function StudentQuizzes({ v }: { v: StudentView }) {
   const [tab, setTab] = useState<"upload" | "progress">("upload");
   return (
     <div className="page-open space-y-6">
-      <PageHeader title="Quizzes" subtitle="Upload a correction, or see which quizzes still need a re-quiz." actions={<StudentClassPicker v={v} />} />
+      <StudentWelcome v={v} />
+      <PageHeader title="Quizzes" subtitle="Upload a correction, or see which quizzes still need a re-quiz." />
       <QuizTabs tab={tab} onChange={setTab} />
       {tab === "upload" ? <UploadCorrections papers={v.corrections} /> : (
         <Section title="Re-quiz progress" note="Every re-quiz. A tick means it is finished.">

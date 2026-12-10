@@ -74,10 +74,10 @@ export const getPortrait = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const id = who(context);
     if (id.role !== "student" || !id.studentNumber) return { image: null as string | null, status: "ready" as const };
-    const row = await context.supabase.from("portraits").select("storage_path,status").eq("student_number", id.studentNumber).maybeSingle();
+    const row = await context.supabase.from("portraits").select("storage_path,status,updated_at").eq("student_number", id.studentNumber).maybeSingle();
     if (row.error || !row.data) return { image: null as string | null, status: "ready" as const };
     if (row.data.status === "pending") return { image: null as string | null, status: "pending" as const };
-    const file = await context.supabase.storage.from("portraits").download(row.data.storage_path);
+    const file = await context.supabase.storage.from("portraits").download(row.data.storage_path, { cacheNonce: row.data.updated_at }, { cache: "no-store" });
     if (file.error || !file.data) return { image: null as string | null, status: "ready" as const };
     const bytes = new Uint8Array(await file.data.arrayBuffer());
     return { image: Buffer.from(bytes).toString("base64"), status: "ready" as const };
@@ -104,7 +104,7 @@ export const savePortrait = createServerFn({ method: "POST" })
     try {
       const cartoon = portraitJpeg(new Uint8Array(bytes));
       if (!cartoon) throw new Error("Could not read that photo.");
-      const stored = await context.supabase.storage.from("portraits").upload(path, cartoon, { upsert: true, contentType: "image/jpeg" });
+      const stored = await context.supabase.storage.from("portraits").upload(path, cartoon, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
       if (stored.error) throw new Error("Could not store your picture.");
       const saved = await context.supabase.from("portraits").upsert({
         student_number: id.studentNumber,

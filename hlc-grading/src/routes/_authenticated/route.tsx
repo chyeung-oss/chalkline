@@ -8,7 +8,6 @@ import { portalRoleFromUser } from "@/lib/scoring";
 import { markUnknownAccount } from "@/lib/unknown-account";
 import { AppStateProvider, useAppState } from "@/lib/app-state";
 import { getRoster, listClasses } from "@/lib/grading.functions";
-import { StudentPortrait } from "@/components/student-portrait";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -97,18 +96,15 @@ function Shell() {
                 activeProps={{ className: "bg-accent font-medium text-accent-foreground" }}>{l.label}</Link>
             ))}
           </nav>
-          <div className="ml-auto flex flex-col items-end gap-2">
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              {role === "teacher" && (
-                <Select value={classId ?? ""} onValueChange={(v) => { setClassId(v); setPreviewStudentId(null); }}>
-                  <SelectTrigger className="h-11 w-44" aria-label="Class"><SelectValue placeholder={noClass ? "No class yet" : "Choose a class"} /></SelectTrigger>
-                  <SelectContent>{classes.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
-                </Select>
-              )}
-              <span className="hidden text-xs text-muted-foreground xl:inline">{email}</span>
-              <Button variant="ghost" size="sm" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
-            </div>
-            {role === "student" && <StudentPortrait />}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+            {role === "teacher" && (
+              <Select value={classId ?? ""} onValueChange={(v) => { setClassId(v); setPreviewStudentId(null); }}>
+                <SelectTrigger className="h-11 w-44" aria-label="Class"><SelectValue placeholder={noClass ? "No class yet" : "Choose a class"} /></SelectTrigger>
+                <SelectContent>{classes.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
+              </Select>
+            )}
+            <span className="hidden text-xs text-muted-foreground xl:inline">{email}</span>
+            <Button variant="ghost" size="sm" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
           </div>
         </div>
         {role === "teacher" && classId && (

@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useView } from "@/lib/app-state";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, RankBadge, Section, fmt, tableCls } from "@/components/portal";
-import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
+import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { paperGroup, visiblePapers } from "@/lib/paper-filter";
 import { KIND_LABEL, type Kind } from "@/lib/scoring";
 import { PortraitMark, portraitSrc, useOwnPortrait } from "@/components/student-portrait";
@@ -189,7 +189,8 @@ function StudentHonors({ v }: { v: StudentView }) {
   }, [mine]);
   return (
     <div className="page-open space-y-6">
-      <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The quizzes leaderboard, then the top three on each quiz.`} actions={<StudentClassPicker v={v} />} />
+      <StudentWelcome v={v} />
+      <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The quizzes leaderboard, then the top three on each quiz.`} />
       <Board rows={v.board} minePortrait={minePortrait} />
       <PaperFilter selected={selected} onSelected={setSelected} hint={mine ? "Showing the quizzes where you placed." : "The quizzes leaderboard stays for the whole term."} trailing={{ label: "Your top three", pressed: mine, onClick: () => setMine((on) => !on) }} />
       <div ref={papers}>
