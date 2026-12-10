@@ -67,17 +67,17 @@ export function fitPortraitJpeg(bytes: Uint8Array): Uint8Array | null {
 export type StoredGender = "girl" | "boy" | null;
 
 const STILL =
-  "Clear square still picture, bright rounded Nintendo game-character look, smooth colors, plain background. Not a photograph, not pixel art, and not a video. The face must not copy a real person's selfie.";
+  "Base the cartoon on the person in the uploaded photo. Clear square still picture, bright rounded Nintendo game-character look, smooth colors, plain background. Not a photograph, not pixel art, and not a video.";
 
-/** Prompt for the Pollinations still. A missing gender is not filled in from a name or a photo. */
+/** Prompt for the Pollinations edit. A missing gender is not filled in from a name. */
 export function cartoonPrompt(gender: StoredGender): string {
   if (gender === "girl") {
-    return `One Nintendo Mario world princess, in the Princess Peach or Princess Daisy look. ${STILL}`;
+    return `Redraw the person in this photo as one Nintendo Mario world princess, in the Princess Peach or Princess Daisy look. ${STILL}`;
   }
   if (gender === "boy") {
-    return `One Nintendo Mario world character, in the Mario, Luigi, Wario, Waluigi, or Toad look. ${STILL}`;
+    return `Redraw the person in this photo as one Nintendo Mario world character, in the Mario, Luigi, Wario, Waluigi, or Toad look. ${STILL}`;
   }
-  return `One original Nintendo Mario world cartoon character. ${STILL}`;
+  return `Redraw the person in this photo as one original Nintendo Mario world cartoon character. ${STILL}`;
 }
 
 function redactSecret(message: string, key: string): string {
@@ -93,29 +93,47 @@ function asJpeg(bytes: Uint8Array): Uint8Array | null {
   return encoded.data instanceof Uint8Array ? encoded.data : new Uint8Array(encoded.data);
 }
 
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
 /**
- * Ask Pollinations for a Mario-world still. The student photo is not sent, so the face is not copied.
+ * Send the uploaded photo to the Pollinations image edit API and return its cartoon JPEG.
  * The key is read only from the process environment and is never placed in the URL.
  */
-export async function pollinationsPortrait(gender: StoredGender): Promise<Uint8Array> {
+export async function pollinationsPortrait(gender: StoredGender, photo: Uint8Array, mime: "image/jpeg" | "image/png"): Promise<Uint8Array> {
+  if (photo.byteLength < 8) throw new Error("Could not read that photo.");
   const key = process.env["POLLINATIONS_API_KEY"];
   if (!key) throw new Error("Portrait conversion is not configured.");
-  const url = new URL(`https://gen.pollinations.ai/image/${encodeURIComponent(cartoonPrompt(gender))}`);
-  url.searchParams.set("model", "black-forest-labs/flux.1-schnell");
-  url.searchParams.set("width", "1024");
-  url.searchParams.set("height", "1024");
-  url.searchParams.set("seed", String((crypto.getRandomValues(new Uint32Array(1))[0] ?? 1) % 2147483646 + 1));
-  const response = await fetch(url, {
+  const copy = new ArrayBuffer(photo.byteLength);
+  new Uint8Array(copy).set(photo);
+  const form = new FormData();
+  form.append("image", new Blob([copy], { type: mime }), mime === "image/png" ? "portrait.png" : "portrait.jpg");
+  form.append("prompt", cartoonPrompt(gender));
+  form.append("model", "black-forest-labs/flux.1-kontext-pro");
+  form.append("size", "1024x1024");
+  form.append("response_format", "b64_json");
+  const response = await fetch("https://gen.pollinations.ai/v1/images/edits", {
+    method: "POST",
     headers: { Authorization: `Bearer ${key}` },
+    body: form,
     signal: AbortSignal.timeout(55_000),
   });
-  const body = new Uint8Array(await response.arrayBuffer());
-  const type = response.headers.get("content-type") ?? "";
-  if (!response.ok || !type.startsWith("image/")) {
-    const detail = redactSecret(new TextDecoder().decode(body).slice(0, 400), key);
-    throw new Error(`Pollinations image API returned ${response.status}: ${detail}`);
+  const text = await response.text();
+  if (!response.ok) {
+    throw new Error(`Pollinations image API returned ${response.status}: ${redactSecret(text.slice(0, 400), key)}`);
   }
-  const jpeg = asJpeg(body);
+  let encoded = "";
+  try {
+    const parsed = JSON.parse(text) as { data?: { b64_json?: string }[] };
+    encoded = parsed.data?.[0]?.b64_json ?? "";
+  } catch {
+    encoded = "";
+  }
+  const jpeg = encoded ? asJpeg(decodeBase64(encoded)) : null;
   if (!jpeg) throw new Error("Pollinations image API did not return a picture.");
   return jpeg;
 }

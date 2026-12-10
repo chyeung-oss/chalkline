@@ -61,7 +61,8 @@ describe("profile picture", () => {
   it("does not assign Peach or Mario when gender is not stored", () => {
     const prompt = cartoonPrompt(null);
     expect(prompt).toMatch(/Nintendo Mario world/);
-    expect(prompt).toMatch(/must not copy a real person's selfie/);
+    expect(prompt).toMatch(/person in this photo/);
+    expect(prompt).toMatch(/uploaded photo/);
     expect(prompt).not.toMatch(/Princess Peach|Daisy|Luigi|Wario|Waluigi|Toad/);
     expect(cartoonPrompt("girl")).toMatch(/Princess Peach/);
     expect(cartoonPrompt("girl")).toMatch(/Daisy/);
@@ -71,25 +72,45 @@ describe("profile picture", () => {
     expect(cartoonPrompt("boy")).toMatch(/Toad/);
   });
 
-  it("sends the Pollinations key only in the Authorization header", async () => {
+  it("sends the uploaded photo to the Pollinations edit API", async () => {
     const secret = "unit-test-key";
     vi.stubEnv("POLLINATIONS_API_KEY", secret);
-    const jpeg = tinyJpeg();
+    const photo = tinyJpeg();
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const href = String(input);
-      expect(href.startsWith("https://gen.pollinations.ai/image/")).toBe(true);
-      expect(href).not.toContain(secret);
-      expect(href).not.toContain("Princess");
-      expect(new URL(href).searchParams.get("model")).toBe("black-forest-labs/flux.1-schnell");
+      expect(String(input)).toBe("https://gen.pollinations.ai/v1/images/edits");
+      expect(String(input)).not.toContain(secret);
+      expect(init?.method).toBe("POST");
       const headers = new Headers(init?.headers);
       expect(headers.get("Authorization")).toBe(`Bearer ${secret}`);
-      expect(init?.body).toBeUndefined();
-      const copy = new ArrayBuffer(jpeg.byteLength);
-      new Uint8Array(copy).set(jpeg);
-      return new Response(copy, { status: 200, headers: { "content-type": "image/jpeg" } });
+      expect(headers.get("Content-Type")).toBeNull();
+      expect(init?.body).toBeInstanceOf(FormData);
+      const form = init?.body as FormData;
+      expect(form.get("model")).toBe("black-forest-labs/flux.1-kontext-pro");
+      expect(form.get("response_format")).toBe("b64_json");
+      expect(String(form.get("prompt"))).toMatch(/person in this photo/);
+      expect(String(form.get("prompt"))).not.toMatch(/Princess/);
+      const image = form.get("image");
+      expect(image).toBeInstanceOf(Blob);
+      const sent = new Uint8Array(await new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(image as Blob);
+      }));
+      expect(Array.from(sent)).toEqual(Array.from(photo));
+      const copy = new ArrayBuffer(photo.byteLength);
+      new Uint8Array(copy).set(photo);
+      let binary = "";
+      new Uint8Array(copy).forEach((byte) => {
+        binary += String.fromCharCode(byte);
+      });
+      return new Response(JSON.stringify({ data: [{ b64_json: btoa(binary) }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
     });
     vi.stubGlobal("fetch", fetchMock);
-    const still = await pollinationsPortrait(null);
+    const still = await pollinationsPortrait(null, photo, "image/jpeg");
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(still[0]).toBe(0xff);
     expect(still[1]).toBe(0xd8);
@@ -99,10 +120,11 @@ describe("profile picture", () => {
     const secret = "unit-test-key";
     vi.stubEnv("POLLINATIONS_API_KEY", secret);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(`invalid key ${secret}`, { status: 401, headers: { "content-type": "application/json" } })));
-    await expect(pollinationsPortrait(null)).rejects.toThrow(/Pollinations image API returned 401/);
-    await expect(pollinationsPortrait(null)).rejects.toThrow(/\[redacted\]/);
+    const photo = tinyJpeg();
+    await expect(pollinationsPortrait(null, photo, "image/jpeg")).rejects.toThrow(/Pollinations image API returned 401/);
+    await expect(pollinationsPortrait(null, photo, "image/jpeg")).rejects.toThrow(/\[redacted\]/);
     try {
-      await pollinationsPortrait(null);
+      await pollinationsPortrait(null, photo, "image/jpeg");
     } catch (error) {
       expect(String(error)).not.toContain(secret);
     }
@@ -112,7 +134,15 @@ describe("profile picture", () => {
     vi.stubEnv("POLLINATIONS_API_KEY", "");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    await expect(pollinationsPortrait(null)).rejects.toThrow("Portrait conversion is not configured.");
+    await expect(pollinationsPortrait(null, tinyJpeg(), "image/jpeg")).rejects.toThrow("Portrait conversion is not configured.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not call Pollinations without the uploaded photo", async () => {
+    vi.stubEnv("POLLINATIONS_API_KEY", "unit-test-key");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(pollinationsPortrait(null, new Uint8Array(), "image/jpeg")).rejects.toThrow("Could not read that photo.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
