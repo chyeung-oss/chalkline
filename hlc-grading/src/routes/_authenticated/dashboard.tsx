@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PassLine } from "@/components/pass-line";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -9,7 +10,7 @@ import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
-import { a3StillNeeded, chartLabel, classAverageBeside, displayMark, homeworkLetter, recentImprovement, topOverallPlaces } from "@/lib/scoring";
+import { chartLabel, classAverageBeside, homeworkLetter, recentImprovement, topOverallPlaces } from "@/lib/scoring";
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -148,7 +149,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
               );
             })}
           </dl>
-          <p className="mt-3 text-sm">{a3NeededLine(v.websams.a1, v.websams.a2, v.websams.a3)}</p>
+          <PassLine name={v.me.name} a1={v.websams.a1} a2={v.websams.a2} a3={v.websams.a3} />
         </div>
         <div className="rounded-lg border bg-card p-5">
           <h2 className="font-semibold">Overall ranking</h2>
@@ -210,12 +211,6 @@ function PersonalDashboard({ v }: { v: StudentView }) {
       </Section>
     </div>
   );
-}
-
-function a3NeededLine(a1: number | null, a2: number | null, a3: number | null) {
-  const need = a3StillNeeded(a1, a2, a3);
-  if (need.passed) return "You have passed.";
-  return `A3 still needed: ${displayMark(need.needed)} out of 200 to reach an overall of 100 out of 200.`;
 }
 
 function CorrectionExcuses({ v }: { v: TeacherView }) {

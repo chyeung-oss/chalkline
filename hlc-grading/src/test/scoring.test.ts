@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, chartLabel, displayMark, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, displayMark, passCheerLines, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -18,6 +18,21 @@ describe("scoring rules", () => {
     expect(a3StillNeeded(200, 200, null)).toEqual({ passed: true });
     expect(a3StillNeeded(100, 100, 100)).toEqual({ passed: true });
     expect(a3StillNeeded(null, null, null)).toEqual({ passed: false, needed: 250 });
+    const needed = a3StillNeeded(160, 120, null);
+    expect(needed).toEqual({ passed: false, needed: 50 });
+    expect(a3StillNeededLine(needed.passed ? 0 : needed.needed)).toBe("A3 still needed: 50.0 out of 200.");
+    expect(passCheerLines("Ada", false)).toEqual([
+      "Ada, add oil ah.",
+      "Ada, ga yau ah.",
+      "Ada, cha siu siu ja.",
+      "Ada, hou fong hei ah.",
+    ]);
+    expect(passCheerLines("Ada", true)).toEqual([
+      "Ada, hou lek lek ah nei. You have passed.",
+      "Ada, ho sai lei ah. You have passed.",
+      "Ada, dim gai nei gum ging geh? You have passed.",
+    ]);
+    expect([...passCheerLines("Ada", false), ...passCheerLines("Ada", true), a3StillNeededLine(50)].join(" ")).not.toMatch(/[\u3400-\u9fff]/);
   });
   it("keeps only the top 10 places on the overall ranking", () => {
     const rows = Array.from({ length: 12 }, (_, index) => ({ rank: index + 1, name: `S${index}` }));

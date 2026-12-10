@@ -163,8 +163,24 @@
   animation: page-open 0.45s ease-out both;
 }
 
+@keyframes pass-line {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pass-line {
+  animation: pass-line 0.45s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .page-open {
+  .page-open,
+  .pass-line {
     animation: none;
   }
 }

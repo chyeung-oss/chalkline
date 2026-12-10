@@ -240,6 +240,28 @@ export function a3StillNeeded(a1: number | null, a2: number | null, a3: number |
   return { passed: false, needed: (100 - 0.2 * (a1 ?? 0) - 0.4 * (a2 ?? 0)) / 0.4 };
 }
 
+/** Romanized lines for a student who still needs A3. The mark itself is separate. */
+export function passCheerLines(name: string, passed: boolean): string[] {
+  if (passed) {
+    return [
+      `${name}, hou lek lek ah nei. You have passed.`,
+      `${name}, ho sai lei ah. You have passed.`,
+      `${name}, dim gai nei gum ging geh? You have passed.`,
+    ];
+  }
+  return [
+    `${name}, add oil ah.`,
+    `${name}, ga yau ah.`,
+    `${name}, cha siu siu ja.`,
+    `${name}, hou fong hei ah.`,
+  ];
+}
+
+/** The A3 still required, out of 200. The number is the calculated mark, shown to one decimal. */
+export function a3StillNeededLine(needed: number): string {
+  return `A3 still needed: ${displayMark(needed)} out of 200.`;
+}
+
 /** Places after 10th stay off the overall ranking list. A tie at 10th still shows. */
 export function topOverallPlaces<T extends { rank: number }>(rows: readonly T[]): T[] {
   return rows.filter((row) => row.rank <= 10);
