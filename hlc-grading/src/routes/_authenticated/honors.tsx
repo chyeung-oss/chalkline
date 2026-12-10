@@ -6,6 +6,7 @@ import { AssessmentName, Empty, PageHeader, RankBadge, Section, fmt, tableCls } 
 import { NonDataState, StudentClassPicker, type StudentView, type TeacherView } from "@/components/view-states";
 import { paperGroup, visiblePapers } from "@/lib/paper-filter";
 import { KIND_LABEL, type Kind } from "@/lib/scoring";
+import { PortraitMark, portraitSrc, useOwnPortrait } from "@/components/student-portrait";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/honors")({
@@ -16,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/honors")({
 type Stat = { n: number; mean: number | null; sd: number | null; fail: number; absent: number };
 type Top = { rank: number; name: string; isMe?: boolean; pct?: number };
 
-function Board({ rows, note }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean }[]; note?: string }) {
+function Board({ rows, note, minePortrait = null }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean }[]; note?: string; minePortrait?: string | null }) {
   const top = rows.filter((r) => r.rank <= 3);
   return (
     <Section title="Quizzes leaderboard" {...(note ? { note } : {})}>
@@ -25,6 +26,7 @@ function Board({ rows, note }: { rows: { rank: number; name: string; sq: number;
           {top.map((r, i) => (
             <li key={i} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-4 last:border-b-0", r.rank === 1 && "border-l-4 border-l-primary pl-4", r.isMe && "text-primary")}>
               <RankBadge rank={r.rank} />
+              {r.isMe && <PortraitMark src={minePortrait} />}
               <span className={cn("min-w-0 flex-1 basis-40 text-base", r.rank === 1 ? "font-semibold" : "font-medium")}>{r.name}{r.isMe ? " (you)" : ""}</span>
               <span className="min-w-16 text-right">
                 <span className="block font-serif text-3xl font-semibold leading-none">{r.cq}</span>
@@ -74,7 +76,7 @@ function StatsTable({ rows }: { rows: { id: string; title: string; kind: Kind; s
   );
 }
 
-function QuizCards({ quizzes }: { quizzes: { id: string; title: string; kind: Kind; stats: Stat; top3: Top[] }[] }) {
+function QuizCards({ quizzes, minePortrait = null }: { quizzes: { id: string; title: string; kind: Kind; stats: Stat; top3: Top[] }[]; minePortrait?: string | null }) {
   if (quizzes.length === 0) return <Empty>No quizzes yet.</Empty>;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -95,6 +97,7 @@ function QuizCards({ quizzes }: { quizzes: { id: string; title: string; kind: Ki
               {q.top3.map((p, i) => (
                 <li key={i} className={cn("flex min-h-11 items-center gap-3 border-b py-2 text-base last:border-b-0", p.isMe && "text-primary")}>
                   <RankBadge rank={p.rank} />
+                  {p.isMe && <PortraitMark src={minePortrait} />}
                   <span className={cn("min-w-0 flex-1", p.rank === 1 && "font-semibold")}>{p.name}{p.isMe ? " (you)" : ""}</span>
                   {p.pct != null && <span className="font-serif text-xl font-semibold">{fmt(p.pct)}%</span>}
                 </li>
@@ -164,6 +167,8 @@ function TeacherHonors({ v }: { v: TeacherView }) {
 }
 
 function StudentHonors({ v }: { v: StudentView }) {
+  const portrait = useOwnPortrait();
+  const minePortrait = portraitSrc(portrait.data?.image);
   const [selected, setSelected] = useState<string[]>([]);
   const [mine, setMine] = useState(false);
   const papers = useRef<HTMLDivElement>(null);
@@ -185,11 +190,11 @@ function StudentHonors({ v }: { v: StudentView }) {
   return (
     <div className="page-open space-y-6">
       <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The quizzes leaderboard, then the top three on each quiz.`} actions={<StudentClassPicker v={v} />} />
-      <Board rows={v.board} />
+      <Board rows={v.board} minePortrait={minePortrait} />
       <PaperFilter selected={selected} onSelected={setSelected} hint={mine ? "Showing the quizzes where you placed." : "The quizzes leaderboard stays for the whole term."} trailing={{ label: "Your top three", pressed: mine, onClick: () => setMine((on) => !on) }} />
       <div ref={papers}>
         <Section title={mine ? "Your top three" : "Quizzes"} note="The top three names. Scores of other students are not shown.">
-          {quizzes.length === 0 ? <Empty>{mine && placed.length === 0 ? "You have no top-three place yet." : listed.some((p) => p.kind === "SQ" || p.kind === "CQ") ? "No quizzes match this choice." : "No quizzes yet."}</Empty> : <QuizCards quizzes={quizzes} />}
+          {quizzes.length === 0 ? <Empty>{mine && placed.length === 0 ? "You have no top-three place yet." : listed.some((p) => p.kind === "SQ" || p.kind === "CQ") ? "No quizzes match this choice." : "No quizzes yet."}</Empty> : <QuizCards quizzes={quizzes} minePortrait={minePortrait} />}
         </Section>
       </div>
       {!mine && (

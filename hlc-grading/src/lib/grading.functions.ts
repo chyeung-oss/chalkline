@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
-import { cartoonPortraitJpeg } from "./portrait";
+import { portraitJpeg } from "./portrait";
 import { GRADES, KINDS, computeWebsams, enteredMark, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
@@ -92,7 +92,7 @@ export const savePortrait = createServerFn({ method: "POST" })
     const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
     const png = bytes[0] === 0x89 && bytes[1] === 0x50;
     if (!jpeg && !png) throw new Error("Upload a JPEG or PNG photo.");
-    const cartoon = cartoonPortraitJpeg(new Uint8Array(bytes));
+    const cartoon = await portraitJpeg(new Uint8Array(bytes));
     if (!cartoon) throw new Error("Could not read that photo.");
     const path = `${id.studentNumber}/portrait.jpg`;
     const stored = await context.supabase.storage.from("portraits").upload(path, cartoon, { upsert: true, contentType: "image/jpeg" });

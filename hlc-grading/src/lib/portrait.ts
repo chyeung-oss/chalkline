@@ -1,117 +1,115 @@
 import { encode as encodeJpeg } from "jpeg-js";
 import { decodeCorrectionImage } from "./correction";
 
-/** Chunky cartoon size. Each block is 8 pixels. */
-export const PORTRAIT_EDGE = 192;
-const GRID = 24;
+/** Profile pictures are a sharp square. The old 24-block redraw is not used. */
+export const PORTRAIT_EDGE = 1080;
 
-/** A small bright set. The portrait uses only these colours, never artwork from the game. */
-const PALETTE: readonly (readonly [number, number, number])[] = [
-  [0, 0, 0],
-  [252, 252, 252],
-  [224, 32, 32],
-  [32, 64, 224],
-  [32, 160, 32],
-  [240, 208, 32],
-  [139, 69, 16],
-  [255, 200, 160],
-  [224, 144, 96],
-  [104, 176, 240],
-  [8, 24, 72],
-  [240, 112, 144],
-];
+const AVATAR_PROMPT = [
+  "Colorful cartoon portrait. Clean illustration, smooth edges, high resolution. Not pixel art and not an 8-bit mosaic.",
+  "Portrait of the person from the reference image. Preserve identity: face shape, age, ethnicity, hair, distinguishing features. Apply the style's palette, lighting, and composition to the surrounding environment and clothing — but the face stays recognizably the same person.",
+  "Framing: tight headshot — face fills 60-70% of frame, top of head near frame edge, shoulders cropped at the bottom. Minimal background.",
+  "Aspect ratio: 1:1",
+  "Size: 1080×1080",
+].join("\n\n");
 
-function nearest(red: number, green: number, blue: number): readonly [number, number, number] {
-  let best = PALETTE[0]!;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  for (const colour of PALETTE) {
-    const dr = red - colour[0];
-    const dg = green - colour[1];
-    const db = blue - colour[2];
-    const distance = dr * dr + dg * dg + db * db;
-    if (distance < bestDistance) {
-      best = colour;
-      bestDistance = distance;
-    }
-  }
-  return best;
+function clamp(value: number, max: number): number {
+  return Math.min(max, Math.max(0, value));
 }
 
-function luminance(colour: readonly [number, number, number]): number {
-  return colour[0] * 0.3 + colour[1] * 0.59 + colour[2] * 0.11;
+function sample(pixels: Uint8Array, width: number, height: number, x: number, y: number): [number, number, number] {
+  const x0 = clamp(Math.floor(x), width - 1);
+  const y0 = clamp(Math.floor(y), height - 1);
+  const x1 = clamp(x0 + 1, width - 1);
+  const y1 = clamp(y0 + 1, height - 1);
+  const tx = x - Math.floor(x);
+  const ty = y - Math.floor(y);
+  const at = (px: number, py: number) => {
+    const index = (py * width + px) * 4;
+    return [pixels[index] ?? 0, pixels[index + 1] ?? 0, pixels[index + 2] ?? 0] as const;
+  };
+  const a = at(x0, y0);
+  const b = at(x1, y0);
+  const c = at(x0, y1);
+  const d = at(x1, y1);
+  const mix = (i: 0 | 1 | 2) => {
+    const top = a[i] * (1 - tx) + b[i] * tx;
+    const bottom = c[i] * (1 - tx) + d[i] * tx;
+    return Math.round(top * (1 - ty) + bottom * ty);
+  };
+  return [mix(0), mix(1), mix(2)];
 }
 
-/** Center-crop, then redraw the photo as a chunky 8-bit cartoon of that same photo. */
-export function cartoonPortrait(pixels: Uint8Array, width: number, height: number): Uint8Array {
+/** Center-crop and scale the photo to a sharp square. This is the picture the avatar step starts from. */
+export function fitPortrait(pixels: Uint8Array, width: number, height: number): Uint8Array {
   const side = Math.min(width, height);
-  const originX = Math.floor((width - side) / 2);
-  const originY = Math.floor((height - side) / 2);
-  const cells: (readonly [number, number, number])[] = [];
-  for (let gy = 0; gy < GRID; gy++) {
-    const y0 = originY + Math.floor((gy * side) / GRID);
-    const y1 = Math.max(y0 + 1, originY + Math.floor(((gy + 1) * side) / GRID));
-    for (let gx = 0; gx < GRID; gx++) {
-      const x0 = originX + Math.floor((gx * side) / GRID);
-      const x1 = Math.max(x0 + 1, originX + Math.floor(((gx + 1) * side) / GRID));
-      let red = 0;
-      let green = 0;
-      let blue = 0;
-      let count = 0;
-      for (let y = y0; y < y1; y++) {
-        for (let x = x0; x < x1; x++) {
-          const index = (y * width + x) * 4;
-          red += pixels[index] ?? 0;
-          green += pixels[index + 1] ?? 0;
-          blue += pixels[index + 2] ?? 0;
-          count += 1;
-        }
-      }
-      cells.push(nearest(red / count, green / count, blue / count));
-    }
-  }
-  const inked = cells.slice();
-  for (let gy = 0; gy < GRID; gy++) {
-    for (let gx = 0; gx < GRID; gx++) {
-      const here = cells[gy * GRID + gx]!;
-      const neighbors = [
-        gx + 1 < GRID ? cells[gy * GRID + gx + 1] : null,
-        gy + 1 < GRID ? cells[(gy + 1) * GRID + gx] : null,
-      ];
-      for (const neighbor of neighbors) {
-        if (!neighbor) continue;
-        const dr = here[0] - neighbor[0];
-        const dg = here[1] - neighbor[1];
-        const db = here[2] - neighbor[2];
-        if (dr * dr + dg * dg + db * db < 28000) continue;
-        const darker = luminance(here) <= luminance(neighbor) ? gy * GRID + gx : (neighbor === cells[gy * GRID + gx + 1] ? gy * GRID + gx + 1 : (gy + 1) * GRID + gx);
-        inked[darker] = PALETTE[0]!;
-      }
-    }
-  }
-  const block = PORTRAIT_EDGE / GRID;
+  const originX = (width - side) / 2;
+  const originY = (height - side) / 2;
   const out = new Uint8Array(PORTRAIT_EDGE * PORTRAIT_EDGE * 4);
-  for (let gy = 0; gy < GRID; gy++) {
-    for (let gx = 0; gx < GRID; gx++) {
-      const colour = inked[gy * GRID + gx]!;
-      for (let y = 0; y < block; y++) {
-        for (let x = 0; x < block; x++) {
-          const index = ((gy * block + y) * PORTRAIT_EDGE + gx * block + x) * 4;
-          out[index] = colour[0];
-          out[index + 1] = colour[1];
-          out[index + 2] = colour[2];
-          out[index + 3] = 255;
-        }
-      }
+  for (let y = 0; y < PORTRAIT_EDGE; y++) {
+    const sy = originY + ((y + 0.5) * side) / PORTRAIT_EDGE - 0.5;
+    for (let x = 0; x < PORTRAIT_EDGE; x++) {
+      const sx = originX + ((x + 0.5) * side) / PORTRAIT_EDGE - 0.5;
+      const [red, green, blue] = sample(pixels, width, height, sx, sy);
+      const index = (y * PORTRAIT_EDGE + x) * 4;
+      out[index] = red;
+      out[index + 1] = green;
+      out[index + 2] = blue;
+      out[index + 3] = 255;
     }
   }
   return out;
 }
 
-/** The stored profile picture. A photo that cannot be read stays unstored. */
-export function cartoonPortraitJpeg(bytes: Uint8Array): Uint8Array | null {
+function jpegBytes(data: Uint8Array, quality: number): Uint8Array {
+  const encoded = encodeJpeg({ data, width: PORTRAIT_EDGE, height: PORTRAIT_EDGE }, quality);
+  return encoded.data instanceof Uint8Array ? encoded.data : new Uint8Array(encoded.data);
+}
+
+export function fitPortraitJpeg(bytes: Uint8Array): Uint8Array | null {
   const image = decodeCorrectionImage(bytes);
   if (!image || image.width < 8 || image.height < 8) return null;
-  const data = cartoonPortrait(image.data, image.width, image.height);
-  const encoded = encodeJpeg({ data, width: PORTRAIT_EDGE, height: PORTRAIT_EDGE }, 80);
-  return encoded.data instanceof Uint8Array ? encoded.data : new Uint8Array(encoded.data);
+  return jpegBytes(fitPortrait(image.data, image.width, image.height), 90);
+}
+
+/**
+ * Avatar-maker cartoon: one square, identity kept, nano-banana-pro.
+ * A missing key or a failed call returns null so the sharp photo can still be stored.
+ */
+export async function avatarMakerCartoon(jpeg: Uint8Array): Promise<Uint8Array | null> {
+  const key = process.env["GEMINI_API_KEY"];
+  if (!key) return null;
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image:generateContent", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": key },
+    signal: AbortSignal.timeout(60_000),
+    body: JSON.stringify({
+      contents: [{
+        parts: [
+          { inline_data: { mime_type: "image/jpeg", data: Buffer.from(jpeg).toString("base64") } },
+          { text: AVATAR_PROMPT },
+        ],
+      }],
+      generationConfig: {
+        responseModalities: ["TEXT", "IMAGE"],
+        imageConfig: { aspectRatio: "1:1", imageSize: "1K" },
+      },
+    }),
+  });
+  if (!response.ok) return null;
+  const body = await response.json() as {
+    candidates?: { content?: { parts?: { inline_data?: { data?: string }; inlineData?: { data?: string } }[] } }[];
+  };
+  const parts = body.candidates?.[0]?.content?.parts ?? [];
+  const raw = parts.map((part) => part.inline_data?.data ?? part.inlineData?.data).find((item): item is string => !!item);
+  if (!raw) return null;
+  const drawn = Buffer.from(raw, "base64");
+  return fitPortraitJpeg(new Uint8Array(drawn));
+}
+
+/** The stored profile picture. Cartoon when the avatar model is available, otherwise the sharp square photo. */
+export async function portraitJpeg(bytes: Uint8Array): Promise<Uint8Array | null> {
+  const fitted = fitPortraitJpeg(bytes);
+  if (!fitted) return null;
+  const cartoon = await avatarMakerCartoon(fitted);
+  return cartoon ?? fitted;
 }

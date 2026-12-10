@@ -2,13 +2,28 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { getPortrait, savePortrait } from "@/lib/grading.functions";
+import { cn } from "@/lib/utils";
 
-/** The signed-in student's cartoon, at the top right of the student site. */
+export function useOwnPortrait() {
+  const getFn = useServerFn(getPortrait);
+  return useQuery({ queryKey: ["portrait"], queryFn: () => getFn() });
+}
+
+export function portraitSrc(image: string | null | undefined): string | null {
+  return image ? `data:image/jpeg;base64,${image}` : null;
+}
+
+/** A small copy of the signed-in student's own picture. Other students are not shown. */
+export function PortraitMark({ src }: { src: string | null }) {
+  if (!src) return null;
+  return <img src={src} alt="" className="size-8 shrink-0 rounded-sm object-cover" />;
+}
+
+/** The signed-in student's picture, under Sign out. */
 export function StudentPortrait() {
   const queryClient = useQueryClient();
-  const getFn = useServerFn(getPortrait);
+  const portrait = useOwnPortrait();
   const saveFn = useServerFn(savePortrait);
-  const portrait = useQuery({ queryKey: ["portrait"], queryFn: () => getFn() });
   const save = useMutation({
     mutationFn: (image: string) => saveFn({ data: { image } }),
     onSuccess: (result) => {
@@ -16,20 +31,20 @@ export function StudentPortrait() {
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save your picture."),
   });
-  const image = portrait.data?.image;
+  const src = portraitSrc(portrait.data?.image);
   return (
-    <label className="relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-sm border bg-muted" aria-label={image ? "Your profile picture" : "Add your profile picture"}>
-      {image ? (
-        <img src={`data:image/jpeg;base64,${image}`} alt="" className="size-full object-cover" style={{ imageRendering: "pixelated" }} />
+    <label className={cn("relative inline-flex size-32 cursor-pointer items-center justify-center overflow-hidden rounded-md border bg-muted", save.isPending && "opacity-70")} aria-label={src ? "Your profile picture" : "Add your profile picture"}>
+      {src ? (
+        <img src={src} alt="" className="size-full object-cover" />
       ) : (
-        <span className="px-1 text-center text-[10px] leading-tight text-muted-foreground">{save.isPending ? "Saving" : "Photo"}</span>
+        <span className="px-2 text-center text-sm text-muted-foreground">{save.isPending ? "Saving" : "Photo"}</span>
       )}
       <input
         type="file"
         accept="image/jpeg,image/png,image/*"
         className="sr-only"
         disabled={save.isPending}
-        aria-label={image ? "Replace your profile picture" : "Add your profile picture"}
+        aria-label={src ? "Replace your profile picture" : "Add your profile picture"}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";

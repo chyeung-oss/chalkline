@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PassLine } from "@/components/pass-line";
+import { PortraitMark, portraitSrc, useOwnPortrait } from "@/components/student-portrait";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -118,6 +119,8 @@ function formatDate(iso: string | null) {
 function PersonalDashboard({ v }: { v: StudentView }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [focus, setFocus] = useState<MarkFocus>("all");
+  const portrait = useOwnPortrait();
+  const minePortrait = portraitSrc(portrait.data?.image);
   const topIds = new Set([...v.sq, ...v.cq].filter((quiz) => quiz.top3.some((place) => place.isMe)).map((quiz) => quiz.id));
   const shown = visiblePapers(v.papers.map((paper) => ({ ...paper, group: paperGroup(paper.kind), top3: topIds.has(paper.id) })), selected, focus);
   const mark = (p: StudentView["papers"][number]) => {
@@ -160,6 +163,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
               {topOverallPlaces(v.overallBoard).map((row, index) => (
                 <li key={`${row.rank}-${row.name}-${index}`} className={cn("flex items-baseline gap-3 border-b py-2 text-sm last:border-b-0", row.isMe && "font-semibold text-primary")}>
                   <span className="w-8 tabular-nums text-muted-foreground">{row.rank}</span>
+                  {row.isMe && <PortraitMark src={minePortrait} />}
                   <span className="min-w-0 flex-1">{row.name}{row.isMe ? " (you)" : ""}</span>
                 </li>
               ))}
