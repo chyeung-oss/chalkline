@@ -42,6 +42,12 @@ export type Database = {
           { foreignKeyName: "corrections_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
         ];
       };
+      portraits: {
+        Row: { storage_path: string; student_number: string; updated_at: string };
+        Insert: { storage_path: string; student_number: string; updated_at?: string };
+        Update: { storage_path?: string; student_number?: string; updated_at?: string };
+        Relationships: [];
+      };
       students: {
         Row: { class_id: string; class_label: string | null; class_number: number | null; id: string; name: string; practice: boolean; student_number: string };
         Insert: { class_id: string; class_label?: string | null; class_number?: number | null; id?: string; name: string; practice?: boolean; student_number: string };

@@ -8,6 +8,7 @@ import { portalRoleFromUser } from "@/lib/scoring";
 import { markUnknownAccount } from "@/lib/unknown-account";
 import { AppStateProvider, useAppState } from "@/lib/app-state";
 import { getRoster, listClasses } from "@/lib/grading.functions";
+import { StudentPortrait } from "@/components/student-portrait";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -105,6 +106,7 @@ function Shell() {
             )}
             <span className="hidden text-xs text-muted-foreground xl:inline">{email}</span>
             <Button variant="ghost" size="sm" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
+            {role === "student" && <StudentPortrait />}
           </div>
         </div>
         {role === "teacher" && classId && (

@@ -253,8 +253,20 @@ export function passCheerLines(name: string, passed: boolean): string[] {
     `${name}, add oil ah.`,
     `${name}, ga yau ah.`,
     `${name}, cha siu siu ja.`,
-    `${name}, hou fong hei ah.`,
+    `${name}, 5 hou fong hei ah.`,
   ];
+}
+
+/** One cheer for this visit. A later visit can pick again. The same visit keeps the saved line. */
+export function visitPassLine(name: string, passed: boolean, store: { getItem(key: string): string | null; setItem(key: string, value: string): void }, roll: number): string {
+  const lines = passCheerLines(name, passed);
+  const key = `hlc-pass-line:${passed ? "passed" : "needed"}:${name}`;
+  const saved = store.getItem(key);
+  if (saved && lines.includes(saved)) return saved;
+  const index = Math.min(lines.length - 1, Math.max(0, Math.floor(roll * lines.length)));
+  const line = lines[index] ?? lines[0]!;
+  store.setItem(key, line);
+  return line;
 }
 
 /** The A3 still required, out of 200. The number is the calculated mark, shown to one decimal. */

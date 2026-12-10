@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, displayMark, passCheerLines, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, displayMark, passCheerLines, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("perfect homework-only term gives A2 = 200", () => {
@@ -25,7 +25,7 @@ describe("scoring rules", () => {
       "Ada, add oil ah.",
       "Ada, ga yau ah.",
       "Ada, cha siu siu ja.",
-      "Ada, hou fong hei ah.",
+      "Ada, 5 hou fong hei ah.",
     ]);
     expect(passCheerLines("Ada", true)).toEqual([
       "Ada, hou lek lek ah nei. You have passed.",
@@ -33,6 +33,11 @@ describe("scoring rules", () => {
       "Ada, dim gai nei gum ging geh? You have passed.",
     ]);
     expect([...passCheerLines("Ada", false), ...passCheerLines("Ada", true), a3StillNeededLine(50)].join(" ")).not.toMatch(/[\u3400-\u9fff]/);
+    const store = new Map<string, string>();
+    const memory = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } };
+    expect(visitPassLine("Ada", false, memory, 0.99)).toBe("Ada, 5 hou fong hei ah.");
+    expect(visitPassLine("Ada", false, memory, 0)).toBe("Ada, 5 hou fong hei ah.");
+    expect(visitPassLine("Ada", true, memory, 0)).toBe("Ada, hou lek lek ah nei. You have passed.");
   });
   it("keeps only the top 10 places on the overall ranking", () => {
     const rows = Array.from({ length: 12 }, (_, index) => ({ rank: index + 1, name: `S${index}` }));

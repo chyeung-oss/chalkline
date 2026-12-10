@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
+import { cartoonPortraitJpeg } from "./portrait";
 import { GRADES, KINDS, computeWebsams, enteredMark, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
@@ -65,6 +66,44 @@ export const getPrintMarks = createServerFn({ method: "GET" })
       });
     }
     return classes;
+  });
+
+/** The signed-in student's own cartoon. No student id is accepted, so nobody else's picture can be asked for. */
+export const getPortrait = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const id = who(context);
+    if (id.role !== "student" || !id.studentNumber) return { image: null as string | null };
+    const row = await context.supabase.from("portraits").select("storage_path").eq("student_number", id.studentNumber).maybeSingle();
+    if (row.error || !row.data) return { image: null as string | null };
+    const file = await context.supabase.storage.from("portraits").download(row.data.storage_path);
+    if (file.error || !file.data) return { image: null as string | null };
+    const bytes = new Uint8Array(await file.data.arrayBuffer());
+    return { image: Buffer.from(bytes).toString("base64") };
+  });
+
+export const savePortrait = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ image: z.string().min(32).max(7_000_000) }).parse(d))
+  .handler(async ({ context, data }) => {
+    const id = who(context);
+    if (id.role !== "student" || !id.studentNumber) throw new Error("Only a student can save a profile picture.");
+    const bytes = Buffer.from(data.image.replace(/^data:image\/[a-z0-9.+-]+;base64,/i, ""), "base64");
+    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+    const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+    if (!jpeg && !png) throw new Error("Upload a JPEG or PNG photo.");
+    const cartoon = cartoonPortraitJpeg(new Uint8Array(bytes));
+    if (!cartoon) throw new Error("Could not read that photo.");
+    const path = `${id.studentNumber}/portrait.jpg`;
+    const stored = await context.supabase.storage.from("portraits").upload(path, cartoon, { upsert: true, contentType: "image/jpeg" });
+    if (stored.error) throw new Error("Could not store your picture.");
+    const saved = await context.supabase.from("portraits").upsert({
+      student_number: id.studentNumber,
+      storage_path: path,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "student_number" });
+    if (saved.error) throw new Error("Could not save your picture.");
+    return { ok: true as const, image: Buffer.from(cartoon).toString("base64") };
   });
 
 export const getRoster = createServerFn({ method: "GET" })
