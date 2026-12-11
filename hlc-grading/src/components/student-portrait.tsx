@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { getPortrait, savePortrait } from "@/lib/grading.functions";
+import { Button } from "@/components/ui/button";
 
 export function useOwnPortrait() {
   const getFn = useServerFn(getPortrait);
@@ -18,11 +20,115 @@ export function PortraitMark({ src }: { src: string | null }) {
   return <img src={src} alt="" className="size-8 shrink-0 rounded-sm object-cover" />;
 }
 
-/** The signed-in student's picture, on the welcome row. */
+const GUIDE = ["Face the camera", "Face inside the frame", "Good light", "Hold still"] as const;
+
+/** Live camera, with a face example and the four ways to take a clear picture. */
+export function PortraitCamera({ onClose, onCapture }: { onClose: () => void; onCapture: (jpegBase64: string) => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let stream: MediaStream | null = null;
+    void (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera");
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user" } });
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        try {
+          await video.play();
+        } catch {
+          // The preview stays attached if playback waits for the next tap.
+        }
+      } catch {
+        if (!cancelled) {
+          toast.error("The camera could not be opened.");
+          onCloseRef.current();
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = null;
+    };
+  }, []);
+
+  function takePhoto() {
+    const video = videoRef.current;
+    if (!video || video.videoWidth < 2 || video.videoHeight < 2) {
+      toast.error("Could not read that photo.");
+      return;
+    }
+    const side = Math.min(video.videoWidth, video.videoHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = side;
+    canvas.height = side;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      toast.error("Could not read that photo.");
+      return;
+    }
+    ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, side, side);
+    const data = canvas.toDataURL("image/jpeg", 0.92);
+    onCapture(data.slice(data.indexOf(",") + 1));
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="portrait-camera-title" className="fixed inset-0 z-50 overflow-auto bg-background p-4">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 md:flex-row md:items-center">
+        <div className="relative mx-auto aspect-square w-full max-w-md overflow-hidden rounded-md bg-muted">
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            playsInline
+            onLoadedMetadata={() => setReady(true)}
+            className="size-full object-cover [transform:scaleX(-1)]"
+            aria-label="Camera"
+          />
+          <div className="pointer-events-none absolute inset-[14%] rounded-[50%] border-4 border-white shadow-[0_0_0_999px_rgba(0,0,0,0.45)]" />
+        </div>
+        <div className="flex w-full max-w-sm flex-col gap-4">
+          <h2 id="portrait-camera-title" className="text-lg font-medium">Take your photo</h2>
+          <figure className="flex items-center gap-3">
+            <svg viewBox="0 0 72 72" className="size-20 shrink-0" aria-hidden="true">
+              <rect x="4" y="4" width="64" height="64" rx="8" fill="#e7e5e4" />
+              <ellipse cx="36" cy="36" rx="18" ry="24" fill="none" stroke="#1c1917" strokeWidth="2" />
+              <circle cx="36" cy="34" r="10" fill="#fdba74" />
+              <circle cx="32" cy="33" r="1.2" fill="#1c1917" />
+              <circle cx="40" cy="33" r="1.2" fill="#1c1917" />
+              <path d="M32 38.5c1.4 1.6 2.6 2.2 4 2.2s2.6-.6 4-2.2" fill="none" stroke="#1c1917" strokeWidth="1.2" strokeLinecap="round" />
+            </svg>
+            <figcaption className="text-sm font-medium">Example</figcaption>
+          </figure>
+          <ul className="space-y-1 text-sm">
+            {GUIDE.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" className="min-h-11 min-w-11" disabled={!ready} onClick={takePhoto}>Take photo</Button>
+            <Button type="button" variant="outline" className="min-h-11 min-w-11" onClick={onClose}>Close</Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The signed-in student's picture, on the welcome row. A tap opens the camera. */
 export function StudentPortrait() {
   const queryClient = useQueryClient();
   const portrait = useOwnPortrait();
   const saveFn = useServerFn(savePortrait);
+  const [camera, setCamera] = useState(false);
   const save = useMutation({
     mutationFn: (image: string) => saveFn({ data: { image } }),
     onMutate: () => {
@@ -44,32 +150,31 @@ export function StudentPortrait() {
   const pending = save.isPending || portrait.data?.status === "pending";
   const src = pending ? null : portraitSrc(portrait.data?.image);
   return (
-    <label className="relative inline-flex size-32 cursor-pointer items-center justify-center overflow-hidden rounded-md border bg-muted" aria-label={pending ? "Verification in process." : src ? "Your profile picture" : "Add your profile picture"}>
-      {pending ? (
-        <span className="px-3 text-center text-sm font-medium">Verification in process.</span>
-      ) : src ? (
-        <img src={src} alt="" className="size-full object-cover" />
-      ) : (
-        <span className="px-2 text-center text-sm text-muted-foreground">Photo</span>
-      )}
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/*"
-        className="sr-only"
+    <>
+      <button
+        type="button"
+        className="relative inline-flex size-32 min-h-11 min-w-11 cursor-pointer items-center justify-center overflow-hidden rounded-md border bg-muted"
+        aria-label={pending ? "Verification in process." : src ? "Your profile picture" : "Take your profile picture"}
         disabled={save.isPending}
-        aria-label={src ? "Replace your profile picture" : "Add your profile picture"}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (!file) return;
-          void file.arrayBuffer().then((buffer) => {
-            const bytes = new Uint8Array(buffer);
-            let binary = "";
-            for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-            return save.mutateAsync(btoa(binary));
-          }).catch((error) => toast.error(error instanceof Error ? error.message : "Could not read that photo."));
-        }}
-      />
-    </label>
+        onClick={() => setCamera(true)}
+      >
+        {pending ? (
+          <span className="px-3 text-center text-sm font-medium">Verification in process.</span>
+        ) : src ? (
+          <img src={src} alt="" className="size-full object-cover" />
+        ) : (
+          <span className="px-2 text-center text-sm text-muted-foreground">Photo</span>
+        )}
+      </button>
+      {camera ? (
+        <PortraitCamera
+          onClose={() => setCamera(false)}
+          onCapture={(image) => {
+            setCamera(false);
+            save.mutate(image);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
