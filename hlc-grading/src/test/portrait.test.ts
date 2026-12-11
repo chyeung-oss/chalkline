@@ -60,7 +60,7 @@ describe("profile picture", () => {
 
   it("asks for a cartoon that looks like the person in the photo", () => {
     const prompt = cartoonPrompt();
-    expect(prompt).toBe("A cartoon profile picture that looks like the person in this photo. Face size, face position, and the other facial features follow the photo. The character is happier, energetic, and smiling. Whether the mouth is open or closed follows the photo. Do not copy sleepy eyes or a blank expression.");
+    expect(prompt).toBe("A cartoon profile picture that looks like the person in this photo. Face size, face position, and the other facial features follow the photo. The expression follows the photo. Do not force a big smile, a happier look, or open eyes if the photo does not show that.");
     expect(prompt).not.toMatch(/Mario|Peach|Daisy|Luigi|Wario|Waluigi|Toad/);
   });
 
