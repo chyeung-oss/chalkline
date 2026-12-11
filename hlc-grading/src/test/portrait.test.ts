@@ -60,7 +60,7 @@ describe("profile picture", () => {
 
   it("asks for a cartoon that looks like the person in the photo", () => {
     const prompt = cartoonPrompt();
-    expect(prompt).toBe("A cartoon profile picture that looks like the person in this photo.");
+    expect(prompt).toBe("A cartoon profile picture that looks like the person in this photo. Face size, face position, and the other facial features follow the photo. The character is happier, energetic, and smiling. Whether the mouth is open or closed follows the photo. Do not copy sleepy eyes or a blank expression.");
     expect(prompt).not.toMatch(/Mario|Peach|Daisy|Luigi|Wario|Waluigi|Toad/);
   });
 
@@ -79,7 +79,7 @@ describe("profile picture", () => {
       const form = init?.body as FormData;
       expect(form.get("model")).toBe("black-forest-labs/flux.1-kontext-pro");
       expect(form.get("response_format")).toBe("b64_json");
-      expect(form.get("prompt")).toBe("A cartoon profile picture that looks like the person in this photo.");
+      expect(form.get("prompt")).toBe(cartoonPrompt());
       expect(String(form.get("prompt"))).not.toMatch(/Mario|Peach|Daisy|Luigi|Wario|Waluigi|Toad/);
       const image = form.get("image");
       expect(image).toBeInstanceOf(Blob);

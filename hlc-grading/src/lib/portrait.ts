@@ -65,7 +65,7 @@ export function fitPortraitJpeg(bytes: Uint8Array): Uint8Array | null {
 
 /** Prompt for the Pollinations edit. The uploaded photo is the image input. */
 export function cartoonPrompt(): string {
-  return "A cartoon profile picture that looks like the person in this photo.";
+  return "A cartoon profile picture that looks like the person in this photo. Face size, face position, and the other facial features follow the photo. The character is happier, energetic, and smiling. Whether the mouth is open or closed follows the photo. Do not copy sleepy eyes or a blank expression.";
 }
 
 function redactSecret(message: string, key: string): string {
