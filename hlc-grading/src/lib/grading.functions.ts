@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
-import { buildStudentView, buildStudentViewSafe, buildTeacherView, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
+import { buildStudentView, buildStudentViewSafe, buildTeacherView, listedPortraitNumbers, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
 import { pollinationsPortrait } from "./portrait";
 import { GRADES, KINDS, computeWebsams, enteredMark, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
@@ -81,6 +81,32 @@ export const getPortrait = createServerFn({ method: "GET" })
     if (file.error || !file.data) return { image: null as string | null, status: "ready" as const };
     const bytes = new Uint8Array(await file.data.arrayBuffer());
     return { image: Buffer.from(bytes).toString("base64"), status: "ready" as const };
+  });
+
+/** Portraits for the overall top 10 and the honors top 3 only. The caller cannot name other students. */
+export const getListedPortraits = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ classId: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data }) => {
+    const id = who(context);
+    if (id.role !== "teacher" && id.role !== "student") return [];
+    const highlights = await context.supabase.rpc("quiz_highlights", { p_class_id: data.classId });
+    if (highlights.error || highlights.data == null) return [];
+    const wanted = listedPortraitNumbers(parseHighlight(highlights.data));
+    if (!wanted.length) return [];
+    const variants = [...new Set(wanted.flatMap((number) => [number, number.toLowerCase(), number.toUpperCase()]))];
+    const rows = await context.supabase.from("portraits").select("student_number,storage_path,status,updated_at").in("student_number", variants);
+    if (rows.error || !rows.data) return [];
+    const images: { studentNumber: string; image: string }[] = [];
+    for (const row of rows.data) {
+      if (row.status !== "ready") continue;
+      if (!wanted.some((number) => number.toLowerCase() === row.student_number.toLowerCase())) continue;
+      const file = await context.supabase.storage.from("portraits").download(row.storage_path, { cacheNonce: row.updated_at }, { cache: "no-store" });
+      if (file.error || !file.data) continue;
+      const bytes = new Uint8Array(await file.data.arrayBuffer());
+      images.push({ studentNumber: row.student_number, image: Buffer.from(bytes).toString("base64") });
+    }
+    return images;
   });
 
 export const savePortrait = createServerFn({ method: "POST" })

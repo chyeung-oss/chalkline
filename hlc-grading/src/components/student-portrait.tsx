@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { getPortrait, savePortrait } from "@/lib/grading.functions";
+import { getListedPortraits, getPortrait, savePortrait } from "@/lib/grading.functions";
 import { Button } from "@/components/ui/button";
 
 export function useOwnPortrait() {
@@ -10,11 +10,25 @@ export function useOwnPortrait() {
   return useQuery({ queryKey: ["portrait"], queryFn: () => getFn() });
 }
 
+export function useListedPortraits(classId: string) {
+  const getFn = useServerFn(getListedPortraits);
+  return useQuery({ queryKey: ["listed-portraits", classId], queryFn: () => getFn({ data: { classId } }) });
+}
+
 export function portraitSrc(image: string | null | undefined): string | null {
   return image ? `data:image/jpeg;base64,${image}` : null;
 }
 
-/** A small copy of the signed-in student's own picture. Other students are not shown. */
+export function listedPortraitSrc(
+  portraits: { studentNumber: string; image: string }[] | undefined,
+  studentNumber: string | null | undefined,
+): string | null {
+  if (!studentNumber || !portraits) return null;
+  const hit = portraits.find((row) => row.studentNumber.toLowerCase() === studentNumber.toLowerCase());
+  return portraitSrc(hit?.image);
+}
+
+/** 32px, smaller than the 128px picture beside Welcome back. */
 export function PortraitMark({ src }: { src: string | null }) {
   if (!src) return null;
   return <img src={src} alt="" className="size-8 shrink-0 rounded-sm object-cover" />;

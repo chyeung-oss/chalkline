@@ -143,8 +143,8 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
     sq: tops("SQ"),
     cq: tops("CQ"),
     papers: paperRows(assessments, me.id, map, stats),
-    board: board.filter((r) => r.rank <= 3).map((r) => ({ rank: r.rank, name: name(r.studentId), total: r.total, sq: r.sq, cq: r.cq, isMe: r.studentId === me.id })),
-    overallBoard: topOverallPlaces(standing).map((r) => ({ rank: r.rank, name: r.name, isMe: r.studentId === me.id })),
+    board: board.filter((r) => r.rank <= 3).map((r) => ({ rank: r.rank, name: name(r.studentId), total: r.total, sq: r.sq, cq: r.cq, isMe: r.studentId === me.id, studentNumber: numberOf(students, r.studentId) })),
+    overallBoard: topOverallPlaces(standing).map((r) => ({ rank: r.rank, name: r.name, isMe: r.studentId === me.id, studentNumber: numberOf(students, r.studentId) })),
     card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: mine?.sq ?? 0, cq: mine?.cq ?? 0, rank: standing.find((r) => r.studentId === me.id)?.rank ?? null },
     requiz: studentRequiz(assessments, me, map),
   };
@@ -152,9 +152,30 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
 
 export interface NameHighlight {
   top3: { assessmentId: string; rank: number; name: string; isMe: boolean }[];
-  board: { rank: number; name: string; total: number; sq: number; cq: number; isMe: boolean }[];
-  overallBoard: { rank: number; name: string; isMe: boolean }[];
+  board: { rank: number; name: string; total: number; sq: number; cq: number; isMe: boolean; studentNumber: string | null }[];
+  overallBoard: { rank: number; name: string; isMe: boolean; studentNumber: string | null }[];
   card: { sq: number; cq: number; rank: number | null };
+}
+
+function listedNumber(row: { [key: string]: Json | undefined }): string | null {
+  const value = field(row, "studentNumber");
+  return typeof value === "string" && value ? value : null;
+}
+
+/** Student numbers whose portraits may appear: honors top 3, and overall 10th or better, including a tie at 10th. */
+export function listedPortraitNumbers(highlights: NameHighlight): string[] {
+  const numbers = new Set<string>();
+  for (const row of highlights.board) {
+    if (row.rank <= 3 && row.studentNumber) numbers.add(row.studentNumber);
+  }
+  for (const row of topOverallPlaces(highlights.overallBoard)) {
+    if (row.studentNumber) numbers.add(row.studentNumber);
+  }
+  return [...numbers];
+}
+
+function numberOf(students: { id: string; student_number: string }[], studentId: string): string | null {
+  return students.find((student) => student.id === studentId)?.student_number ?? null;
 }
 
 function field(row: { [key: string]: Json | undefined }, name: string): Json | undefined {
@@ -183,11 +204,13 @@ export function parseHighlight(value: Json): NameHighlight {
       sq: Number(field(p, "sq") ?? 0),
       cq: Number(field(p, "cq") ?? 0),
       isMe: field(p, "isMe") === true,
+      studentNumber: listedNumber(p),
     })),
     overallBoard: list("overallBoard").map((p) => ({
       rank: Number(field(p, "rank")),
       name: String(field(p, "name") ?? ""),
       isMe: field(p, "isMe") === true,
+      studentNumber: Number(field(p, "rank")) <= 10 ? listedNumber(p) : null,
     })),
     card: {
       sq: Number(field(card, "sq") ?? 0),
