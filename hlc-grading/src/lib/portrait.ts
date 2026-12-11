@@ -1,7 +1,7 @@
 import { encode as encodeJpeg } from "jpeg-js";
 import { decodeCorrectionImage } from "./correction";
 
-/** Working size of a profile picture. The stored picture is a Mario-style still, not this crop. */
+/** Working size of a profile picture. The stored picture is the cartoon returned for the upload, not this crop. */
 export const PORTRAIT_EDGE = 1080;
 
 function clamp(value: number, max: number): number {
@@ -63,21 +63,9 @@ export function fitPortraitJpeg(bytes: Uint8Array): Uint8Array | null {
   return jpegBytes(fitPortrait(image.data, image.width, image.height), 90);
 }
 
-/** Students have no gender column. Null means the prompt must not choose a girl or boy look. */
-export type StoredGender = "girl" | "boy" | null;
-
-const STILL =
-  "Base the cartoon on the person in the uploaded photo. Clear square still picture, bright rounded Nintendo game-character look, smooth colors, plain background. Not a photograph, not pixel art, and not a video.";
-
-/** Prompt for the Pollinations edit. A missing gender is not filled in from a name. */
-export function cartoonPrompt(gender: StoredGender): string {
-  if (gender === "girl") {
-    return `Redraw the person in this photo as one Nintendo Mario world princess, in the Princess Peach or Princess Daisy look. ${STILL}`;
-  }
-  if (gender === "boy") {
-    return `Redraw the person in this photo as one Nintendo Mario world character, in the Mario, Luigi, Wario, Waluigi, or Toad look. ${STILL}`;
-  }
-  return `Redraw the person in this photo as one original Nintendo Mario world cartoon character. ${STILL}`;
+/** Prompt for the Pollinations edit. The uploaded photo is the image input. */
+export function cartoonPrompt(): string {
+  return "A cartoon profile picture that looks like the person in this photo.";
 }
 
 function redactSecret(message: string, key: string): string {
@@ -104,7 +92,7 @@ function decodeBase64(value: string): Uint8Array {
  * Send the uploaded photo to the Pollinations image edit API and return its cartoon JPEG.
  * The key is read only from the process environment and is never placed in the URL.
  */
-export async function pollinationsPortrait(gender: StoredGender, photo: Uint8Array, mime: "image/jpeg" | "image/png"): Promise<Uint8Array> {
+export async function pollinationsPortrait(photo: Uint8Array, mime: "image/jpeg" | "image/png"): Promise<Uint8Array> {
   if (photo.byteLength < 8) throw new Error("Could not read that photo.");
   const key = process.env["POLLINATIONS_API_KEY"];
   if (!key) throw new Error("Portrait conversion is not configured.");
@@ -112,7 +100,7 @@ export async function pollinationsPortrait(gender: StoredGender, photo: Uint8Arr
   new Uint8Array(copy).set(photo);
   const form = new FormData();
   form.append("image", new Blob([copy], { type: mime }), mime === "image/png" ? "portrait.png" : "portrait.jpg");
-  form.append("prompt", cartoonPrompt(gender));
+  form.append("prompt", cartoonPrompt());
   form.append("model", "black-forest-labs/flux.1-kontext-pro");
   form.append("size", "1024x1024");
   form.append("response_format", "b64_json");

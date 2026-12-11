@@ -58,18 +58,10 @@ describe("profile picture", () => {
     expect(fitPortraitJpeg(new Uint8Array([1, 2, 3]))).toBeNull();
   });
 
-  it("does not assign Peach or Mario when gender is not stored", () => {
-    const prompt = cartoonPrompt(null);
-    expect(prompt).toMatch(/Nintendo Mario world/);
-    expect(prompt).toMatch(/person in this photo/);
-    expect(prompt).toMatch(/uploaded photo/);
-    expect(prompt).not.toMatch(/Princess Peach|Daisy|Luigi|Wario|Waluigi|Toad/);
-    expect(cartoonPrompt("girl")).toMatch(/Princess Peach/);
-    expect(cartoonPrompt("girl")).toMatch(/Daisy/);
-    expect(cartoonPrompt("boy")).toMatch(/Luigi/);
-    expect(cartoonPrompt("boy")).toMatch(/Wario/);
-    expect(cartoonPrompt("boy")).toMatch(/Waluigi/);
-    expect(cartoonPrompt("boy")).toMatch(/Toad/);
+  it("asks for a cartoon that looks like the person in the photo", () => {
+    const prompt = cartoonPrompt();
+    expect(prompt).toBe("A cartoon profile picture that looks like the person in this photo.");
+    expect(prompt).not.toMatch(/Mario|Peach|Daisy|Luigi|Wario|Waluigi|Toad/);
   });
 
   it("sends the uploaded photo to the Pollinations edit API", async () => {
@@ -87,8 +79,8 @@ describe("profile picture", () => {
       const form = init?.body as FormData;
       expect(form.get("model")).toBe("black-forest-labs/flux.1-kontext-pro");
       expect(form.get("response_format")).toBe("b64_json");
-      expect(String(form.get("prompt"))).toMatch(/person in this photo/);
-      expect(String(form.get("prompt"))).not.toMatch(/Princess/);
+      expect(form.get("prompt")).toBe("A cartoon profile picture that looks like the person in this photo.");
+      expect(String(form.get("prompt"))).not.toMatch(/Mario|Peach|Daisy|Luigi|Wario|Waluigi|Toad/);
       const image = form.get("image");
       expect(image).toBeInstanceOf(Blob);
       const sent = new Uint8Array(await new Promise<ArrayBuffer>((resolve, reject) => {
@@ -110,7 +102,7 @@ describe("profile picture", () => {
       });
     });
     vi.stubGlobal("fetch", fetchMock);
-    const still = await pollinationsPortrait(null, photo, "image/jpeg");
+    const still = await pollinationsPortrait(photo, "image/jpeg");
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(still[0]).toBe(0xff);
     expect(still[1]).toBe(0xd8);
@@ -121,10 +113,10 @@ describe("profile picture", () => {
     vi.stubEnv("POLLINATIONS_API_KEY", secret);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(`invalid key ${secret}`, { status: 401, headers: { "content-type": "application/json" } })));
     const photo = tinyJpeg();
-    await expect(pollinationsPortrait(null, photo, "image/jpeg")).rejects.toThrow(/Pollinations image API returned 401/);
-    await expect(pollinationsPortrait(null, photo, "image/jpeg")).rejects.toThrow(/\[redacted\]/);
+    await expect(pollinationsPortrait(photo, "image/jpeg")).rejects.toThrow(/Pollinations image API returned 401/);
+    await expect(pollinationsPortrait(photo, "image/jpeg")).rejects.toThrow(/\[redacted\]/);
     try {
-      await pollinationsPortrait(null, photo, "image/jpeg");
+      await pollinationsPortrait(photo, "image/jpeg");
     } catch (error) {
       expect(String(error)).not.toContain(secret);
     }
@@ -134,7 +126,7 @@ describe("profile picture", () => {
     vi.stubEnv("POLLINATIONS_API_KEY", "");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    await expect(pollinationsPortrait(null, tinyJpeg(), "image/jpeg")).rejects.toThrow("Portrait conversion is not configured.");
+    await expect(pollinationsPortrait(tinyJpeg(), "image/jpeg")).rejects.toThrow("Portrait conversion is not configured.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -142,7 +134,7 @@ describe("profile picture", () => {
     vi.stubEnv("POLLINATIONS_API_KEY", "unit-test-key");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    await expect(pollinationsPortrait(null, new Uint8Array(), "image/jpeg")).rejects.toThrow("Could not read that photo.");
+    await expect(pollinationsPortrait(new Uint8Array(), "image/jpeg")).rejects.toThrow("Could not read that photo.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

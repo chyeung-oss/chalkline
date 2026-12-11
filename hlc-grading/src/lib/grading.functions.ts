@@ -101,8 +101,7 @@ export const savePortrait = createServerFn({ method: "POST" })
       updated_at: new Date().toISOString(),
     }, { onConflict: "student_number" });
     if (mark.error) throw new Error("Could not save your picture.");
-    // public.students has no gender column, so this does not choose Peach or Mario.
-    const cartoon = await pollinationsPortrait(null, new Uint8Array(bytes), jpeg ? "image/jpeg" : "image/png");
+    const cartoon = await pollinationsPortrait(new Uint8Array(bytes), jpeg ? "image/jpeg" : "image/png");
     const stored = await context.supabase.storage.from("portraits").upload(path, cartoon, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
     if (stored.error) throw new Error("Could not store your picture.");
     const saved = await context.supabase.from("portraits").upsert({
