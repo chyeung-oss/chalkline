@@ -4,7 +4,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Eye, EyeOff, LogOut } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { identityFromEmail } from "@/lib/scoring";
+import { portalRoleFromUser } from "@/lib/scoring";
+import { markUnknownAccount } from "@/lib/unknown-account";
 import { AppStateProvider, useAppState } from "@/lib/app-state";
 import { getRoster, listClasses } from "@/lib/grading.functions";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,13 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
-    const email = data.user.email ?? "";
-    return { email, role: identityFromEmail(email).role };
+    const identity = portalRoleFromUser(data.user);
+    if (identity.role === "none") {
+      await supabase.auth.signOut();
+      markUnknownAccount();
+      throw redirect({ to: "/auth" });
+    }
+    return { email: data.user.email ?? "", role: identity.role };
   },
   component: Layout,
 });
@@ -68,13 +74,13 @@ function Shell() {
         { to: "/entry", label: "Data Entry" },
         { to: "/dashboard", label: "Dashboard" },
         { to: "/honors", label: "Honors" },
-        { to: "/requiz", label: "Re-quiz" },
-        { to: "/classes/new", label: "Add class" },
+        { to: "/requiz", label: "Quizzes" },
+        { to: "/classes/new", label: "Class Management" },
       ] as const
     : [
         { to: "/dashboard", label: "My dashboard" },
         { to: "/honors", label: "Honors" },
-        { to: "/requiz", label: "Re-quiz" },
+        { to: "/requiz", label: "Quizzes" },
       ] as const;
 
   const noClass = role === "teacher" && classes.data?.length === 0;
@@ -83,22 +89,22 @@ function Shell() {
     <div className="min-h-screen">
       <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
         <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-6 py-2">
-          <Link to="/" className="shrink-0 font-serif text-lg font-semibold text-primary">HLC Grading</Link>
+          <Link to="/" className="inline-flex min-h-11 shrink-0 items-center font-serif text-lg font-semibold text-primary">HLC Grading</Link>
           <nav className="flex flex-wrap items-center gap-1">
             {links.map((l) => (
-              <Link key={l.to} to={l.to} className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              <Link key={l.to} to={l.to} className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 activeProps={{ className: "bg-accent font-medium text-accent-foreground" }}>{l.label}</Link>
             ))}
           </nav>
-          <div className="ml-auto flex flex-wrap items-center gap-3">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
             {role === "teacher" && (
               <Select value={classId ?? ""} onValueChange={(v) => { setClassId(v); setPreviewStudentId(null); }}>
-                <SelectTrigger className="h-8 w-40" aria-label="Class"><SelectValue placeholder={noClass ? "No class yet" : "Choose a class"} /></SelectTrigger>
+                <SelectTrigger className="h-11 w-44" aria-label="Class"><SelectValue placeholder={noClass ? "No class yet" : "Choose a class"} /></SelectTrigger>
                 <SelectContent>{classes.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
               </Select>
             )}
             <span className="hidden text-xs text-muted-foreground xl:inline">{email}</span>
-            <Button variant="ghost" size="sm" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
+            <Button variant="ghost" size="sm" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
           </div>
         </div>
         {role === "teacher" && classId && (
@@ -107,13 +113,13 @@ function Shell() {
               {previewStudentId ? <Eye className="size-4" /> : <EyeOff className="size-4 text-muted-foreground" />}
               <span className="text-muted-foreground">Student view preview</span>
               <Select value={previewStudentId ?? "off"} onValueChange={(v) => setPreviewStudentId(v === "off" ? null : v)}>
-                <SelectTrigger className="h-8 w-72 bg-card" aria-label="Preview as student"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-11 w-72 bg-card" aria-label="Preview as student"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="off">Off — teacher view</SelectItem>
                   {roster.data?.map((s) => <SelectItem key={s.id} value={s.id}>{s.class_number}. {s.name}</SelectItem>)}
                 </SelectContent>
               </Select>
-              {previewStudentId && <span className="text-xs">Dashboard, Honors and Re-quiz now show this student's screen.</span>}
+              {previewStudentId && <span className="text-xs">Dashboard, Honors and Quizzes now show this student's screen.</span>}
             </div>
           </div>
         )}

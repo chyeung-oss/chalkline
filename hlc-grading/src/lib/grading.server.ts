@@ -2,26 +2,29 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import {
   type Assessment, type Kind, type Score, type ScoreMap, type Student, assessmentStats, assessmentTop3, bestImprovement,
-  buildScoreMap, computeWebsams, continuousStanding, entryPct, homeworkACount, isTestKind, key, leaderboard, quizAbsence, requizItems,
+  buildScoreMap, computeWebsams, continuousStanding, entryPct, homeworkACount, isTestKind, key, leaderboard, overallLeaderboard, quizAbsence, requizItems, showsPaper2, topOverallPlaces,
 } from "./scoring";
 
 type Client = SupabaseClient<Database>;
 
 export async function loadClass(db: Client, classId: string) {
   const [c, st, as] = await Promise.all([
-    db.from("classes").select("id,name,term").eq("id", classId).maybeSingle(),
-    db.from("students").select("id,student_number,class_label,class_number,name").eq("class_id", classId).order("class_number"),
-    db.from("assessments").select("id,kind,title,total,position,given_on").eq("class_id", classId).order("given_on", { ascending: true, nullsFirst: false }).order("position"),
+    db.from("classes").select("id,name,term,paper2").eq("id", classId).maybeSingle(),
+    db.from("students").select("id,student_number,class_label,class_number,name,practice").eq("class_id", classId).order("class_number"),
+    db.from("assessments").select("id,kind,title,total,position,given_on,correction_due").eq("class_id", classId).order("given_on", { ascending: true, nullsFirst: false }).order("position"),
   ]);
   if (c.error || st.error || as.error) throw new Error("Could not load class data");
   if (!c.data) return null;
-  const assessments: Assessment[] = (as.data ?? []).map((a) => ({ id: a.id, kind: a.kind as Kind, title: a.title, total: a.total == null ? null : Number(a.total), position: a.position, givenOn: a.given_on }));
+  const assessments: Assessment[] = (as.data ?? [])
+    .map((a) => ({ id: a.id, kind: a.kind as Kind, title: a.title, total: a.total == null ? null : Number(a.total), position: a.position, givenOn: a.given_on, correctionDue: a.correction_due }))
+    .filter((a) => a.kind !== "FINAL2" || showsPaper2(c.data!.name, c.data!.paper2));
   const students: Student[] = (st.data ?? []).map((s) => ({
     id: s.id,
     student_number: s.student_number,
     class_label: s.class_label ?? "",
     class_number: s.class_number ?? 0,
     name: s.name,
+    practice: s.practice,
   }));
   const ids = assessments.map((a) => a.id);
   const scores: Score[] = [];
@@ -36,9 +39,6 @@ export async function loadClass(db: Client, classId: string) {
   return { cls: c.data, students, assessments, map: buildScoreMap(scores) };
 }
 type Loaded = NonNullable<Awaited<ReturnType<typeof loadClass>>>;
-
-const pctOut = (p: number | "ABS" | null): number | "ABS" | null => (p === null ? null : p === "ABS" ? "ABS" : Math.round(p * 10) / 10);
-const round1 = (n: number | null) => (n == null ? null : Math.round(n * 10) / 10);
 
 export interface PaperStat {
   assessmentId: string;
@@ -69,9 +69,9 @@ function paperRows(assessments: Assessment[], studentId: string, map: ScoreMap, 
       grade: sc?.grade ?? null,
       score: sc && !sc.absent ? sc.score : null,
       absent: !!sc?.absent,
-      pct: pctOut(entryPct(a, sc)),
-      average: round1(st.mean),
-      stats: { n: st.n, mean: round1(st.mean), sd: round1(st.sd), fail: st.fail, absent: st.absent },
+      pct: entryPct(a, sc),
+      average: st.mean,
+      stats: { n: st.n, mean: st.mean, sd: st.sd, fail: st.fail, absent: st.absent },
     };
   });
 }
@@ -84,7 +84,7 @@ export function buildTeacherView(d: Loaded) {
       id: a.id, title: a.title, kind: a.kind, total: a.total,
       stats: assessmentStats(a, students, map),
       top3: assessmentTop3(a, students, map).map((p) => ({ ...p, name: name(p.studentId) })),
-      marks: Object.fromEntries(students.map((s) => [s.id, pctOut(entryPct(a, map.get(key(a.id, s.id))))])),
+      marks: Object.fromEntries(students.map((s) => [s.id, entryPct(a, map.get(key(a.id, s.id)))])),
     }));
   const board = leaderboard(assessments, students, map);
   return {
@@ -100,7 +100,7 @@ export function buildTeacherView(d: Loaded) {
     board: board.map((r) => ({ ...r, name: name(r.studentId) })),
     cards: students.map((s) => {
       const b = board.find((r) => r.studentId === s.id);
-      return { studentId: s.id, name: s.name, hwA: homeworkACount(assessments, s.id, map), sq: b?.sq ?? 0, cq: b?.cq ?? 0 };
+      return { studentId: s.id, name: s.name, hwA: homeworkACount(assessments, s.id, map, s.practice), sq: b?.sq ?? 0, cq: b?.cq ?? 0 };
     }),
     absence: [...students].sort((a, b) => a.class_number - b.class_number).map((s) => ({
       studentId: s.id, name: s.name, classNumber: s.class_number, ...quizAbsence(assessments, s.id, map),
@@ -113,6 +113,10 @@ export function buildTeacherView(d: Loaded) {
   };
 }
 
+function studentRequiz(assessments: Assessment[], me: Student, map: ScoreMap) {
+  return requizItems(assessments, [me], map).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct, done: r.done }));
+}
+
 /** Student-safe view from a full class. Used when the teacher previews a student. */
 export function buildStudentView(d: Loaded, studentId: string, classes: { id: string; label: string }[]) {
   const { cls, students, assessments, map } = d;
@@ -121,12 +125,13 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
   const name = (id: string) => students.find((s) => s.id === id)?.name ?? "";
   const tops = (k: Kind) => assessments.filter((a) => a.kind === k).map((a) => ({
     id: a.id, title: a.title, kind: a.kind,
-    mine: pctOut(entryPct(a, map.get(key(a.id, me.id)))),
+    mine: entryPct(a, map.get(key(a.id, me.id))),
     top3: assessmentTop3(a, students, map).map((p) => ({ rank: p.rank, name: name(p.studentId), isMe: p.studentId === me.id })),
   }));
   const board = leaderboard(assessments, students, map);
+  const standing = overallLeaderboard(students, assessments, map);
   const mine = board.find((r) => r.studentId === me.id);
-  const stats = new Map(assessments.filter((a) => isTestKind(a.kind)).map((a) => {
+  const stats = new Map(assessments.filter((a) => a.kind === "HW" || isTestKind(a.kind)).map((a) => {
     const s = assessmentStats(a, students, map);
     return [a.id, { assessmentId: a.id, ...s }] as const;
   }));
@@ -138,16 +143,39 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
     sq: tops("SQ"),
     cq: tops("CQ"),
     papers: paperRows(assessments, me.id, map, stats),
-    board: board.filter((r) => r.rank <= 3).map((r) => ({ rank: r.rank, name: name(r.studentId), total: r.total, isMe: r.studentId === me.id })),
-    card: { hwA: homeworkACount(assessments, me.id, map), sq: mine?.sq ?? 0, cq: mine?.cq ?? 0, rank: mine?.rank ?? null },
-    requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
+    board: board.filter((r) => r.rank <= 3).map((r) => ({ rank: r.rank, name: name(r.studentId), total: r.total, sq: r.sq, cq: r.cq, isMe: r.studentId === me.id, studentNumber: numberOf(students, r.studentId) })),
+    overallBoard: topOverallPlaces(standing).map((r) => ({ rank: r.rank, name: r.name, isMe: r.studentId === me.id, studentNumber: numberOf(students, r.studentId) })),
+    card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: mine?.sq ?? 0, cq: mine?.cq ?? 0, rank: standing.find((r) => r.studentId === me.id)?.rank ?? null },
+    requiz: studentRequiz(assessments, me, map),
   };
 }
 
 export interface NameHighlight {
   top3: { assessmentId: string; rank: number; name: string; isMe: boolean }[];
-  board: { rank: number; name: string; total: number; isMe: boolean }[];
+  board: { rank: number; name: string; total: number; sq: number; cq: number; isMe: boolean; studentNumber: string | null }[];
+  overallBoard: { rank: number; name: string; isMe: boolean; studentNumber: string | null }[];
   card: { sq: number; cq: number; rank: number | null };
+}
+
+function listedNumber(row: { [key: string]: Json | undefined }): string | null {
+  const value = field(row, "studentNumber");
+  return typeof value === "string" && value ? value : null;
+}
+
+/** Student numbers whose portraits may appear: honors top 3, and overall 10th or better, including a tie at 10th. */
+export function listedPortraitNumbers(highlights: NameHighlight): string[] {
+  const numbers = new Set<string>();
+  for (const row of highlights.board) {
+    if (row.rank <= 3 && row.studentNumber) numbers.add(row.studentNumber);
+  }
+  for (const row of topOverallPlaces(highlights.overallBoard)) {
+    if (row.studentNumber) numbers.add(row.studentNumber);
+  }
+  return [...numbers];
+}
+
+function numberOf(students: { id: string; student_number: string }[], studentId: string): string | null {
+  return students.find((student) => student.id === studentId)?.student_number ?? null;
 }
 
 function field(row: { [key: string]: Json | undefined }, name: string): Json | undefined {
@@ -173,7 +201,16 @@ export function parseHighlight(value: Json): NameHighlight {
       rank: Number(field(p, "rank")),
       name: String(field(p, "name") ?? ""),
       total: Number(field(p, "total")),
+      sq: Number(field(p, "sq") ?? 0),
+      cq: Number(field(p, "cq") ?? 0),
       isMe: field(p, "isMe") === true,
+      studentNumber: listedNumber(p),
+    })),
+    overallBoard: list("overallBoard").map((p) => ({
+      rank: Number(field(p, "rank")),
+      name: String(field(p, "name") ?? ""),
+      isMe: field(p, "isMe") === true,
+      studentNumber: Number(field(p, "rank")) <= 10 ? listedNumber(p) : null,
     })),
     card: {
       sq: Number(field(card, "sq") ?? 0),
@@ -211,7 +248,7 @@ export function buildStudentViewSafe(d: Loaded, studentId: string, classes: { id
   if (!me) throw new Error("Student not found");
   const tops = (k: Kind) => assessments.filter((a) => a.kind === k).map((a) => ({
     id: a.id, title: a.title, kind: a.kind,
-    mine: pctOut(entryPct(a, map.get(key(a.id, me.id)))),
+    mine: entryPct(a, map.get(key(a.id, me.id))),
     top3: highlights.top3.filter((p) => p.assessmentId === a.id).map((p) => ({ rank: p.rank, name: p.name, isMe: p.isMe })),
   }));
   return {
@@ -223,7 +260,8 @@ export function buildStudentViewSafe(d: Loaded, studentId: string, classes: { id
     cq: tops("CQ"),
     papers: paperRows(assessments, me.id, map, new Map(stats.map((s) => [s.assessmentId, s]))),
     board: highlights.board.filter((r) => r.rank <= 3),
-    card: { hwA: homeworkACount(assessments, me.id, map), sq: highlights.card.sq, cq: highlights.card.cq, rank: highlights.card.rank },
-    requiz: requizItems(assessments, [me], map).filter((r) => !r.done).map((r) => ({ title: r.title, kind: r.kind, pct: r.pct })),
+    overallBoard: topOverallPlaces(highlights.overallBoard),
+    card: { hwA: homeworkACount(assessments, me.id, map, me.practice), sq: highlights.card.sq, cq: highlights.card.cq, rank: highlights.card.rank },
+    requiz: studentRequiz(assessments, me, map),
   };
 }
