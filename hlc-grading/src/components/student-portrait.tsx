@@ -154,14 +154,12 @@ export function StudentPortrait() {
       queryClient.setQueryData(["portrait"], { image: result.image, status: "ready" as const });
     },
     onError: (error, _image, context) => {
+      queryClient.setQueryData(["portrait"], context?.previous);
       const message = error instanceof Error ? error.message : "Could not save your picture.";
-      if (message === "Upload a JPEG or PNG photo." || message === "Only a student can save a profile picture.") {
-        queryClient.setQueryData(["portrait"], context?.previous);
-      }
       toast.error(message);
     },
   });
-  const pending = save.isPending || portrait.data?.status === "pending";
+  const pending = save.isPending;
   const src = pending ? null : portraitSrc(portrait.data?.image);
   return (
     <>

@@ -120,13 +120,6 @@ export const savePortrait = createServerFn({ method: "POST" })
     const png = bytes[0] === 0x89 && bytes[1] === 0x50;
     if (!jpeg && !png) throw new Error("Upload a JPEG or PNG photo.");
     const path = `${id.studentNumber}/portrait.jpg`;
-    const mark = await context.supabase.from("portraits").upsert({
-      student_number: id.studentNumber,
-      storage_path: path,
-      status: "pending",
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "student_number" });
-    if (mark.error) throw new Error("Could not save your picture.");
     const cartoon = await pollinationsPortrait(new Uint8Array(bytes), jpeg ? "image/jpeg" : "image/png");
     const stored = await context.supabase.storage.from("portraits").upload(path, cartoon, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
     if (stored.error) throw new Error("Could not store your picture.");
