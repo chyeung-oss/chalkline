@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, displayMark, passCheerLines, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, compareClassRoster, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, displayMark, passCheerLines, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, studentCanSeePaper, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
-  it("perfect homework-only term gives A2 = 200", () => {
-    expect(computeA2({ HW: 100, SQ: null, CQ: null, MOCK: null, DAILY: null })).toBe(200);
-  });
-  it("A2 normalises by available weight", () => {
-    // HW 100 (30), CQ 50 (30) => earned 45 / 60 = 75% => 150
-    expect(computeA2({ HW: 100, SQ: null, CQ: 50, MOCK: null, DAILY: null })).toBeCloseTo(150);
+  it("scores a blank mock and daily as 0, so A2 is earned times 2", () => {
+    expect(computeA2({ HW: 100, SQ: null, CQ: null, MOCK: null, DAILY: null })).toBe(60);
+    expect(computeA2({ HW: 100, SQ: null, CQ: 50, MOCK: null, DAILY: null })).toBe(90);
+    expect(computeA2(
+      { HW: null, SQ: null, CQ: 100, MOCK: null, DAILY: null },
+      { HW: 0, SQ: 0, CQ: 20, MOCK: 0, DAILY: 0 },
+    )).toBe(40);
   });
   it("A3 uses 65/35 when paper 2 is filled, paper 1 alone otherwise", () => {
     expect(computeA3(80, 60)).toBeCloseTo((0.65 * 80 + 0.35 * 60) * 2);
@@ -20,7 +21,8 @@ describe("scoring rules", () => {
     expect(a3StillNeeded(null, null, null)).toEqual({ passed: false, needed: 250 });
     const needed = a3StillNeeded(160, 120, null);
     expect(needed).toEqual({ passed: false, needed: 50 });
-    expect(a3StillNeededLine(needed.passed ? 0 : needed.needed)).toBe("You just need to get 50.0 for your Exam to pass!");
+    expect(a3StillNeededLine(needed.passed ? 0 : needed.needed)).toBe("You just need to get 100.0 for your Exam to pass!");
+    expect(a3StillNeededLine(120)).toBe("You just need to get 120.0 for your Exam to pass!");
     expect(passCheerLines("Ada", false)).toEqual([
       "Ada, add oil ah! 💪",
       "Ada, ga yau ah! 🔥",
@@ -128,7 +130,7 @@ describe("scoring rules", () => {
     expect(mark.components.CQ).toBeCloseTo(81.5);
     expect(mark.a1).toBe(164);
     expect(mark.a3).toBeNull();
-    expect(mark.a2).toBeCloseTo((27.75 + 16.12 + 16.3 + 8.8) / 80 * 200);
+    expect(mark.a2).toBeCloseTo((27.75 + 16.12 + 16.3 + 8.8) * 2);
     expect(mark.overall).toBeCloseTo(164 * 0.2 + (mark.a2 ?? 0) * 0.4);
   });
   it("keeps Nadia's A2 exact and rounds only the displayed mark", () => {
@@ -153,9 +155,9 @@ describe("scoring rules", () => {
     const mark = computeWebsams("nadia", papers, map);
     expect(mark.a2).not.toBe(78.3);
     expect(mark.components.SQ).not.toBe(43.3);
-    expect(displayMark(mark.a2 ?? 0)).toBe("78.3");
+    expect(displayMark(mark.a2 ?? 0)).toBe("61.5");
     expect(displayMark(mark.a1 ?? 0)).toBe("88.6");
-    expect(displayMark(mark.overall ?? 0)).toBe("49.0");
+    expect(displayMark(mark.overall ?? 0)).toBe("42.3");
   });
   it("quiz absence counts an absence and ignores a blank score", () => {
     const as: Assessment[] = [
@@ -210,6 +212,21 @@ describe("scoring rules", () => {
     expect(both[0]?.titles).toEqual(["SQ1a", "SQ2a"]);
     expect(both[0]?.text).toBe("Dear Nadia,\n\nPlease come find me after school for a re-quiz on SQ1a and SQ2a.\n\nBest regards,\nMr. Yeung");
     expect(requizSelectionCovered(both, [{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a4", studentId: "s" }])).toBe(true);
+  });
+  it("lists a class by label 3A to 3E, then by class number", () => {
+    const rows = [
+      { class_label: "3C", class_number: 1, name: "Cara" },
+      { class_label: "3A", class_number: 8, name: "Ada" },
+      { class_label: "3B", class_number: 2, name: "Bea" },
+      { class_label: "3A", class_number: 4, name: "Ann" },
+      { class_label: "4A", class_number: 1, name: "Dee" },
+    ].sort(compareClassRoster);
+    expect(rows.map((row) => `${row.class_label}${row.class_number}`)).toEqual(["3A4", "3A8", "3B2", "3C1", "4A1"]);
+  });
+  it("keeps daily performance off the student paper list and leaves the mock exam on it", () => {
+    expect(studentCanSeePaper("DAILY")).toBe(false);
+    expect(studentCanSeePaper("MOCK")).toBe(true);
+    expect(studentCanSeePaper("HW")).toBe(true);
   });
   it("keeps Paper 2 off S1 and S2, and off a class that declined it", () => {
     expect(formLevel("S4A")).toBe(4);

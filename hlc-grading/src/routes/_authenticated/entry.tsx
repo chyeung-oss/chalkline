@@ -216,7 +216,7 @@ function EntryPage() {
               )}
               <div className="overflow-x-auto">
                 <table className={tableCls}>
-                  <thead><tr><th className="w-14">No.</th><th className="w-32">Student no.</th><th>Name</th><th className="w-40">{current.kind === "HW" ? "Grade" : "Score"}</th><th className="w-24 text-right">%</th></tr></thead>
+                  <thead><tr><th className="w-24">No.</th><th className="w-32">Student no.</th><th>Name</th><th className="w-40">{current.kind === "HW" ? "Grade" : "Score"}</th><th className="w-24 text-right">%</th></tr></thead>
                   <tbody>
                     {students.map((s, i) => {
                       const p = parsed[s.id];
@@ -224,7 +224,7 @@ function EntryPage() {
                       const tooHigh = !!p?.ok && p.score != null && !totalBad && p.score > totalNum;
                       return (
                         <tr id={`student-${s.id}`} key={s.id} className="group scroll-mt-28 focus-within:bg-accent focus-within:shadow-[inset_4px_0_0_var(--primary)]">
-                          <td className="text-muted-foreground group-focus-within:font-semibold group-focus-within:text-primary">{s.class_number}</td>
+                          <td className="text-muted-foreground group-focus-within:font-semibold group-focus-within:text-primary">{s.class_label} {s.class_number}</td>
                           <td className="text-muted-foreground">{s.student_number}</td>
                           <td className="font-medium group-focus-within:font-semibold group-focus-within:text-primary">{s.name}</td>
                           <td>

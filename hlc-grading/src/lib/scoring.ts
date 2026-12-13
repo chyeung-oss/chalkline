@@ -210,15 +210,17 @@ export function computeA2(
   components: Record<keyof typeof CA_WEIGHTS, number | null>,
   weights?: Partial<Record<keyof typeof CA_WEIGHTS, number>>,
 ): number | null {
-  let earned = 0, available = 0;
+  let earned = 0;
+  let counted = false;
   for (const k of Object.keys(CA_WEIGHTS) as (keyof typeof CA_WEIGHTS)[]) {
     const p = components[k];
     const w = weights?.[k] ?? CA_WEIGHTS[k];
     if (p == null || w <= 0) continue;
     earned += (w * p) / 100;
-    available += w;
+    counted = true;
   }
-  return available > 0 ? (earned / available) * 100 * 2 : null;
+  // Blank Mock and Daily add nothing, so the weight stays 100. An absence already has no weight.
+  return counted ? earned * 2 : null;
 }
 
 export function computeA3(p1: number | "ABS" | null, p2: number | "ABS" | null): number | null {
@@ -233,7 +235,7 @@ export function computeOverall(a1: number | null, a2: number | null, a3: number 
   return (a1 ?? 0) * 0.2 + (a2 ?? 0) * 0.4 + (a3 ?? 0) * 0.4;
 }
 
-/** The A3, out of 200, that brings the report card to 100. A mark already at 100 has passed. */
+/** The A3, out of 200, that brings the report card to 100. A mark already at 100 has passed. The shown exam mark is never under 100. */
 export function a3StillNeeded(a1: number | null, a2: number | null, a3: number | null): { passed: true } | { passed: false; needed: number } {
   const overall = computeOverall(a1, a2, a3);
   if (overall != null && overall >= 100) return { passed: true };
@@ -269,9 +271,31 @@ export function visitPassLine(name: string, passed: boolean, store: { getItem(ke
   return line;
 }
 
-/** The A3 still required, out of 200. The number is the calculated mark, shown to one decimal. */
+/** The A3 still required, out of 200. A calculated mark under 100 is shown as 100, to one decimal. */
 export function a3StillNeededLine(needed: number): string {
-  return `You just need to get ${displayMark(needed)} for your Exam to pass!`;
+  return `You just need to get ${displayMark(Math.max(100, needed))} for your Exam to pass!`;
+}
+
+const CLASS_LABEL_ORDER = ["3A", "3B", "3C", "3D", "3E"] as const;
+
+/** Class label 3A through 3E, then class number. Any other label follows, in label order. */
+export function compareClassRoster(a: { class_label?: string | null; class_number?: number | null; name?: string }, b: { class_label?: string | null; class_number?: number | null; name?: string }): number {
+  const rank = (label: string | null | undefined) => {
+    const index = CLASS_LABEL_ORDER.indexOf((label ?? "").trim() as (typeof CLASS_LABEL_ORDER)[number]);
+    return index === -1 ? CLASS_LABEL_ORDER.length : index;
+  };
+  const byLabel = rank(a.class_label) - rank(b.class_label);
+  if (byLabel !== 0) return byLabel;
+  const labels = (a.class_label ?? "").localeCompare(b.class_label ?? "");
+  if (labels !== 0) return labels;
+  const byNumber = (a.class_number ?? 0) - (b.class_number ?? 0);
+  if (byNumber !== 0) return byNumber;
+  return (a.name ?? "").localeCompare(b.name ?? "");
+}
+
+/** Students see Mock. Daily performance stays on the teacher's own screens. */
+export function studentCanSeePaper(kind: Kind): boolean {
+  return kind !== "DAILY";
 }
 
 /** Places after 10th stay off the overall ranking list. A tie at 10th still shows. */

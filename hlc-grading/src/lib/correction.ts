@@ -1,5 +1,6 @@
 import { decode as decodeJpeg, encode as encodeJpeg } from "jpeg-js";
 import { decode as decodePng } from "fast-png";
+import { compareClassRoster } from "./scoring";
 
 export type HesReason = "no-upload" | "blank" | "unmarked" | "not-corrected";
 export type PhotoVerdict = "blank" | "unmarked" | "not-corrected" | "partial" | "done";
@@ -88,17 +89,20 @@ export function combinePages(pages: readonly PhotoCheck[]): PhotoCheck | null {
     ?? null;
 }
 
-export function groupDetention<T extends { studentId: string; name: string; classNumber: number; assessmentId: string; title: string; due: string; line: string }>(rows: readonly T[]) {
-  const byStudent = new Map<string, { studentId: string; name: string; classNumber: number; papers: { assessmentId: string; title: string; due: string; line: string }[] }>();
+export function groupDetention<T extends { studentId: string; name: string; classNumber: number; classLabel?: string; assessmentId: string; title: string; due: string; line: string }>(rows: readonly T[]) {
+  const byStudent = new Map<string, { studentId: string; name: string; classNumber: number; classLabel: string; papers: { assessmentId: string; title: string; due: string; line: string }[] }>();
   for (const row of rows) {
     const paper = { assessmentId: row.assessmentId, title: row.title, due: row.due, line: row.line };
     const existing = byStudent.get(row.studentId);
     if (existing) existing.papers.push(paper);
-    else byStudent.set(row.studentId, { studentId: row.studentId, name: row.name, classNumber: row.classNumber, papers: [paper] });
+    else byStudent.set(row.studentId, { studentId: row.studentId, name: row.name, classNumber: row.classNumber, classLabel: row.classLabel ?? "", papers: [paper] });
   }
   return [...byStudent.values()]
     .map((student) => ({ ...student, papers: [...student.papers].sort((a, b) => a.title.localeCompare(b.title)) }))
-    .sort((a, b) => a.classNumber - b.classNumber || a.name.localeCompare(b.name));
+    .sort((a, b) => compareClassRoster(
+      { class_label: a.classLabel, class_number: a.classNumber, name: a.name },
+      { class_label: b.classLabel, class_number: b.classNumber, name: b.name },
+    ));
 }
 
 export function hesTeacherLine(reason: HesReason): string {

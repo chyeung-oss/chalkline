@@ -11,7 +11,7 @@ import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
-import { chartLabel, classAverageBeside, homeworkLetter, recentImprovement, topOverallPlaces } from "@/lib/scoring";
+import { chartLabel, classAverageBeside, compareClassRoster, homeworkLetter, recentImprovement, topOverallPlaces } from "@/lib/scoring";
 import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -43,11 +43,11 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
         {v.hes.length === 0 ? <Empty>No student is on the HES list.</Empty> : (
           <div className="overflow-x-auto">
             <table className={tableCls}>
-              <thead><tr><th className="w-16">No.</th><th>Name</th><th>Papers</th></tr></thead>
+              <thead><tr><th className="w-24">No.</th><th>Name</th><th>Papers</th></tr></thead>
               <tbody>
                 {v.hes.map((row) => (
                   <tr key={row.studentId}>
-                    <td className="text-muted-foreground">{row.classNumber}</td>
+                    <td className="text-muted-foreground">{row.classLabel} {row.classNumber}</td>
                     <td className="font-medium">{row.name}</td>
                     <td>
                       <ul>
@@ -74,7 +74,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
             <table className={tableCls}>
               <thead>
                 <tr>
-                  <th className="w-16">No.</th>
+                  <th className="w-24">No.</th>
                   <th>Name</th>
                   <th className="w-36 text-right">Quiz absence</th>
                   <th className="w-44 text-right">Continuous absence</th>
@@ -89,7 +89,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
                   const countLabel = (n: number) => fmt(n);
                   return (
                     <tr key={row.studentId}>
-                      <td className="text-muted-foreground">{row.classNumber}</td>
+                      <td className="text-muted-foreground">{row.classLabel} {row.classNumber}</td>
                       <td className="font-medium">{row.name}</td>
                       <td className="text-right text-muted-foreground">{counted === 0 ? "—" : `${row.absent} of ${counted}`}</td>
                       <td className={cn("text-right font-medium", mark.underHalf ? "font-semibold text-red-700" : mark.absencePct != null && mark.absencePct > 0 && "text-warning")}>
@@ -222,7 +222,7 @@ function CorrectionExcuses({ v }: { v: TeacherView }) {
   const [paperId, setPaperId] = useState(v.correctionPapers[0]?.id ?? "");
   const [picked, setPicked] = useState<string[]>([]);
   const paper = v.correctionPapers.find((item) => item.id === paperId) ?? v.correctionPapers[0];
-  const roster = [...v.students].sort((a, b) => a.class_number - b.class_number);
+  const roster = [...v.students].sort(compareClassRoster);
   const excused = new Set(v.excuses.filter((row) => row.assessmentId === paper?.id).map((row) => row.studentId));
   const change = useMutation({
     mutationFn: (input: { studentIds: string[]; excused: boolean }) => save({ data: { assessmentId: paper!.id, studentIds: input.studentIds, excused: input.excused } }),
@@ -257,7 +257,7 @@ function CorrectionExcuses({ v }: { v: TeacherView }) {
               <li key={student.id}>
                 <label className="flex min-h-11 items-center gap-3 rounded-md px-2">
                   <Checkbox aria-label={`Excuse ${student.name}`} checked={picked.includes(student.id)} onCheckedChange={(on) => toggle(student.id, on === true)} />
-                  <span className="w-10 text-muted-foreground">{student.class_number}</span>
+                  <span className="w-14 text-muted-foreground">{student.class_label} {student.class_number}</span>
                   <span className="font-medium">{student.name}</span>
                   {excused.has(student.id) ? <span className="text-sm text-muted-foreground">No correction needed.</span> : null}
                 </label>

@@ -116,7 +116,7 @@ function Shell() {
                 <SelectTrigger className="h-11 w-72 bg-card" aria-label="Preview as student"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="off">Off — teacher view</SelectItem>
-                  {roster.data?.map((s) => <SelectItem key={s.id} value={s.id}>{s.class_number}. {s.name}</SelectItem>)}
+                  {roster.data?.map((s) => <SelectItem key={s.id} value={s.id}>{s.class_label} {s.class_number}. {s.name}</SelectItem>)}
                 </SelectContent>
               </Select>
               {previewStudentId && <span className="text-xs">Dashboard, Honors and Quizzes now show this student's screen.</span>}

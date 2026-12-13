@@ -5,7 +5,7 @@ import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutco
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, listedPortraitNumbers, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
 import { pollinationsPortrait } from "./portrait";
-import { GRADES, KINDS, computeWebsams, enteredMark, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
+import { GRADES, KINDS, compareClassRoster, computeWebsams, enteredMark, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
 
@@ -140,7 +140,7 @@ export const getRoster = createServerFn({ method: "GET" })
     mustTeach(context);
     const { data: rows, error } = await context.supabase.from("students").select("id,name,class_number,class_label,student_number").eq("class_id", data.classId).order("class_number");
     if (error) throw new Error("Could not load students");
-    return rows;
+    return [...rows].sort(compareClassRoster);
   });
 
 export const getEntrySheet = createServerFn({ method: "GET" })
@@ -150,7 +150,7 @@ export const getEntrySheet = createServerFn({ method: "GET" })
     mustTeach(context);
     const d = await loadClass(context.supabase, data.classId);
     if (!d) throw new Error("Class not found");
-    return { students: d.students, assessments: d.assessments, scores: [...d.map.values()], paper2: showsPaper2(d.cls.name, d.cls.paper2) };
+    return { students: [...d.students].sort(compareClassRoster), assessments: d.assessments, scores: [...d.map.values()], paper2: showsPaper2(d.cls.name, d.cls.paper2) };
   });
 
 const entry = z.object({
@@ -401,9 +401,9 @@ async function hesForClass(db: Db, loaded: Loaded, excused: Set<string>) {
   const saved = await correctionRecords(db, papers.map((paper) => paper.id));
   const photos = new Map<string, PhotoCheck[]>();
   for (const row of saved) photos.set(key(row.assessment_id, row.student_id), [...(photos.get(key(row.assessment_id, row.student_id)) ?? []), recordCheck(row)]);
-  const rows: { studentId: string; name: string; classNumber: number; assessmentId: string; title: string; due: string; reason: HesReason; line: string }[] = [];
+  const rows: { studentId: string; name: string; classNumber: number; classLabel: string; assessmentId: string; title: string; due: string; reason: HesReason; line: string }[] = [];
   for (const paper of papers) {
-    for (const student of loaded.students) {
+    for (const student of [...loaded.students].sort(compareClassRoster)) {
       const photo = combinePages(photos.get(key(paper.id, student.id)) ?? []);
       const outcome = correctionOutcome({ due: paper.correctionDue ?? null, today, photo, excused: excused.has(key(paper.id, student.id)) });
       if (!outcome.detain || !outcome.reason) continue;
@@ -411,6 +411,7 @@ async function hesForClass(db: Db, loaded: Loaded, excused: Set<string>) {
         studentId: student.id,
         name: student.name,
         classNumber: student.class_number,
+        classLabel: student.class_label,
         assessmentId: paper.id,
         title: paper.title,
         due: paper.correctionDue ?? "",

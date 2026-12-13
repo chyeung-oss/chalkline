@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import {
   type Assessment, type Kind, type Score, type ScoreMap, type Student, assessmentStats, assessmentTop3, bestImprovement,
-  buildScoreMap, computeWebsams, continuousStanding, entryPct, homeworkACount, isTestKind, key, leaderboard, overallLeaderboard, quizAbsence, requizItems, showsPaper2, topOverallPlaces,
+  buildScoreMap, compareClassRoster, computeWebsams, continuousStanding, entryPct, homeworkACount, isTestKind, key, leaderboard, overallLeaderboard, quizAbsence, requizItems, showsPaper2, studentCanSeePaper, topOverallPlaces,
 } from "./scoring";
 
 type Client = SupabaseClient<Database>;
@@ -57,7 +57,7 @@ function byDate(a: Assessment, b: Assessment) {
 }
 
 function paperRows(assessments: Assessment[], studentId: string, map: ScoreMap, stats: Map<string, PaperStat>) {
-  return assessments.filter((a) => a.kind === "HW" || isTestKind(a.kind)).sort(byDate).map((a) => {
+  return assessments.filter((a) => studentCanSeePaper(a.kind) && (a.kind === "HW" || isTestKind(a.kind))).sort(byDate).map((a) => {
     const sc = map.get(key(a.id, studentId));
     const st = stats.get(a.id) ?? { assessmentId: a.id, mean: null, sd: null, n: 0, fail: 0, absent: 0 };
     return {
@@ -77,7 +77,8 @@ function paperRows(assessments: Assessment[], studentId: string, map: ScoreMap, 
 }
 
 export function buildTeacherView(d: Loaded) {
-  const { cls, students, assessments, map } = d;
+  const { cls, assessments, map } = d;
+  const students = [...d.students].sort(compareClassRoster);
   const name = (id: string) => students.find((s) => s.id === id)?.name ?? "";
   const quizBlock = (k: Kind) =>
     assessments.filter((a) => a.kind === k).map((a) => ({
@@ -102,8 +103,8 @@ export function buildTeacherView(d: Loaded) {
       const b = board.find((r) => r.studentId === s.id);
       return { studentId: s.id, name: s.name, hwA: homeworkACount(assessments, s.id, map, s.practice), sq: b?.sq ?? 0, cq: b?.cq ?? 0 };
     }),
-    absence: [...students].sort((a, b) => a.class_number - b.class_number).map((s) => ({
-      studentId: s.id, name: s.name, classNumber: s.class_number, ...quizAbsence(assessments, s.id, map),
+    absence: students.map((s) => ({
+      studentId: s.id, name: s.name, classLabel: s.class_label, classNumber: s.class_number, ...quizAbsence(assessments, s.id, map),
       continuous: continuousStanding(s.id, assessments, map),
     })),
     requiz: requizItems(assessments, students, map).map((r) => {
