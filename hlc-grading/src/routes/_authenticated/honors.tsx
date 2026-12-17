@@ -6,7 +6,7 @@ import { AssessmentName, Empty, PageHeader, RankBadge, Section, fmt, tableCls } 
 import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { paperGroup, visiblePapers } from "@/lib/paper-filter";
 import { KIND_LABEL, type Kind } from "@/lib/scoring";
-import { PortraitMark, listedPortraitSrc, portraitSrc, useListedPortraits, useOwnPortrait } from "@/components/student-portrait";
+import { PortraitMark, boardPortrait, useListedPortraits, useOwnPortrait } from "@/components/student-portrait";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/honors")({
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/honors")({
 type Stat = { n: number; mean: number | null; sd: number | null; fail: number; absent: number };
 type Top = { rank: number; name: string; isMe?: boolean; pct?: number };
 
-function Board({ rows, note, portraitFor }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }[]; note?: string; portraitFor?: (row: { rank: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }) => string | null }) {
+function Board({ rows, note, portraitFor }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }[]; note?: string; portraitFor?: (row: { rank: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }) => { src: string; version: string } | null }) {
   const top = rows.filter((r) => r.rank <= 3);
   return (
     <Section title="Quizzes leaderboard" {...(note ? { note } : {})}>
@@ -26,7 +26,7 @@ function Board({ rows, note, portraitFor }: { rows: { rank: number; name: string
           {top.map((r, i) => (
             <li key={i} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-4 last:border-b-0", r.rank === 1 && "border-l-4 border-l-primary pl-4", r.isMe && "text-primary")}>
               <RankBadge rank={r.rank} />
-              <PortraitMark src={portraitFor?.(r) ?? null} />
+              <PortraitMark {...(portraitFor?.(r) ?? { src: null })} />
               <span className={cn("min-w-0 flex-1 basis-40 text-base", r.rank === 1 ? "font-semibold" : "font-medium")}>{r.name}{r.isMe ? " (you)" : ""}</span>
               <span className="min-w-16 text-right">
                 <span className="block font-serif text-3xl font-semibold leading-none">{r.cq}</span>
@@ -130,7 +130,7 @@ function TeacherHonors({ v }: { v: TeacherView }) {
     <div className="page-open space-y-6">
       <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The ranking, the top three, and the best improvement. Exam papers are at the bottom.`} />
       <div className="grid gap-6 lg:grid-cols-2">
-        <Board rows={v.board} note="A chapter quiz in the top three counts for 3. A section quiz counts for 2." portraitFor={(row) => listedPortraitSrc(portraits.data, v.students.find((student) => student.id === row.studentId)?.student_number)} />
+        <Board rows={v.board} note="A chapter quiz in the top three counts for 3. A section quiz counts for 2." portraitFor={(row) => boardPortrait({ portraits: portraits.data, studentNumber: v.students.find((student) => student.id === row.studentId)?.student_number, isMe: false, mine: undefined })} />
         <Section title="Best improvement" note={v.improvement.prev ? `From ${v.improvement.prev} to ${v.improvement.last}.` : "Needs two chapter quizzes"}>
           {!v.improvement.prev || !lead ? <Empty>{v.improvement.prev ? "No students with both scores yet." : "Needs at least two chapter quizzes with scores."}</Empty> : (
             <div>
@@ -169,7 +169,6 @@ function TeacherHonors({ v }: { v: TeacherView }) {
 function StudentHonors({ v }: { v: StudentView }) {
   const portrait = useOwnPortrait();
   const portraits = useListedPortraits(v.cls.id);
-  const minePortrait = portrait.data?.status === "pending" ? null : portraitSrc(portrait.data?.image);
   const [selected, setSelected] = useState<string[]>([]);
   const [mine, setMine] = useState(false);
   const papers = useRef<HTMLDivElement>(null);
@@ -192,7 +191,7 @@ function StudentHonors({ v }: { v: StudentView }) {
     <div className="page-open space-y-6">
       <StudentWelcome v={v} />
       <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The quizzes leaderboard, then the top three on each quiz.`} />
-      <Board rows={v.board} portraitFor={(row) => listedPortraitSrc(portraits.data, row.studentNumber) ?? (row.isMe ? minePortrait : null)} />
+      <Board rows={v.board} portraitFor={(row) => boardPortrait({ portraits: portraits.data, studentNumber: row.studentNumber, isMe: !!row.isMe, mine: portrait.data })} />
       <PaperFilter selected={selected} onSelected={setSelected} hint={mine ? "Showing the quizzes where you placed." : "The quizzes leaderboard stays for the whole term."} trailing={{ label: "Your top three", pressed: mine, onClick: () => setMine((on) => !on) }} />
       <div ref={papers}>
         <Section title={mine ? "Your top three" : "Quizzes"} note="The top three names. Scores of other students are not shown.">

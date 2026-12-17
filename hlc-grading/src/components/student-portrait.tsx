@@ -5,33 +5,52 @@ import { toast } from "sonner";
 import { getListedPortraits, getPortrait, savePortrait } from "@/lib/grading.functions";
 import { Button } from "@/components/ui/button";
 
+const freshPortrait = { staleTime: 0, refetchOnMount: "always" as const };
+
 export function useOwnPortrait() {
   const getFn = useServerFn(getPortrait);
-  return useQuery({ queryKey: ["portrait"], queryFn: () => getFn() });
+  return useQuery({ queryKey: ["portrait"], queryFn: () => getFn(), ...freshPortrait });
 }
 
 export function useListedPortraits(classId: string) {
   const getFn = useServerFn(getListedPortraits);
-  return useQuery({ queryKey: ["listed-portraits", classId], queryFn: () => getFn({ data: { classId } }) });
+  return useQuery({ queryKey: ["listed-portraits", classId], queryFn: () => getFn({ data: { classId } }), ...freshPortrait });
 }
 
 export function portraitSrc(image: string | null | undefined): string | null {
   return image ? `data:image/jpeg;base64,${image}` : null;
 }
 
+type ListedPortrait = { studentNumber: string; image: string; updatedAt?: string };
+
 export function listedPortraitSrc(
-  portraits: { studentNumber: string; image: string }[] | undefined,
+  portraits: ListedPortrait[] | undefined,
   studentNumber: string | null | undefined,
 ): string | null {
-  if (!studentNumber || !portraits) return null;
-  const hit = portraits.find((row) => row.studentNumber.toLowerCase() === studentNumber.toLowerCase());
-  return portraitSrc(hit?.image);
+  return boardPortrait({ portraits, studentNumber, isMe: false, mine: undefined })?.src ?? null;
+}
+
+/** The stored cartoon for a listed place. The signed-in student's own file wins when both are loaded, so an older copy is not kept. */
+export function boardPortrait(input: {
+  portraits: ListedPortrait[] | undefined;
+  studentNumber: string | null | undefined;
+  isMe: boolean;
+  mine: { image?: string | null; status?: string; updatedAt?: string | null } | undefined;
+}): { src: string; version: string } | null {
+  const hit = input.studentNumber && input.portraits
+    ? input.portraits.find((row) => row.studentNumber.toLowerCase() === input.studentNumber?.toLowerCase())
+    : undefined;
+  const listed = hit?.image ? { src: portraitSrc(hit.image)!, version: hit.updatedAt || hit.image } : null;
+  const mine = input.isMe && input.mine?.status !== "pending" && input.mine?.image
+    ? { src: portraitSrc(input.mine.image)!, version: input.mine.updatedAt || input.mine.image }
+    : null;
+  return mine ?? listed;
 }
 
 /** 32px, smaller than the 128px picture beside Welcome back. */
-export function PortraitMark({ src }: { src: string | null }) {
+export function PortraitMark({ src, version }: { src: string | null; version?: string }) {
   if (!src) return null;
-  return <img src={src} alt="" className="size-8 shrink-0 rounded-sm object-cover" />;
+  return <img key={version ?? src} src={src} alt="" className="size-8 shrink-0 rounded-sm object-cover" />;
 }
 
 const GUIDE = ["Face the camera", "Face inside the frame", "Good light", "Hold still"] as const;
@@ -151,7 +170,8 @@ export function StudentPortrait() {
       return { previous };
     },
     onSuccess: (result) => {
-      queryClient.setQueryData(["portrait"], { image: result.image, status: "ready" as const });
+      queryClient.setQueryData(["portrait"], { image: result.image, status: "ready" as const, updatedAt: result.updatedAt });
+      void queryClient.invalidateQueries({ queryKey: ["listed-portraits"] });
     },
     onError: (error, _image, context) => {
       queryClient.setQueryData(["portrait"], context?.previous);

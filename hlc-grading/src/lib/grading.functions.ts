@@ -69,22 +69,23 @@ export const getPrintMarks = createServerFn({ method: "GET" })
   });
 
 /** The signed-in student's own cartoon. No student id is accepted, so nobody else's picture can be asked for. */
-export const getPortrait = createServerFn({ method: "GET" })
+export const getPortrait = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const id = who(context);
-    if (id.role !== "student" || !id.studentNumber) return { image: null as string | null, status: "ready" as const };
+    const empty = { image: null as string | null, status: "ready" as const, updatedAt: null as string | null };
+    if (id.role !== "student" || !id.studentNumber) return empty;
     const row = await context.supabase.from("portraits").select("storage_path,status,updated_at").eq("student_number", id.studentNumber).maybeSingle();
-    if (row.error || !row.data) return { image: null as string | null, status: "ready" as const };
-    if (row.data.status === "pending") return { image: null as string | null, status: "pending" as const };
+    if (row.error || !row.data) return empty;
+    if (row.data.status === "pending") return { image: null, status: "pending" as const, updatedAt: row.data.updated_at };
     const file = await context.supabase.storage.from("portraits").download(row.data.storage_path, { cacheNonce: row.data.updated_at }, { cache: "no-store" });
-    if (file.error || !file.data) return { image: null as string | null, status: "ready" as const };
+    if (file.error || !file.data) return { image: null, status: "ready" as const, updatedAt: row.data.updated_at };
     const bytes = new Uint8Array(await file.data.arrayBuffer());
-    return { image: Buffer.from(bytes).toString("base64"), status: "ready" as const };
+    return { image: Buffer.from(bytes).toString("base64"), status: "ready" as const, updatedAt: row.data.updated_at };
   });
 
 /** Portraits for the overall top 10 and the honors top 3 only. The caller cannot name other students. */
-export const getListedPortraits = createServerFn({ method: "GET" })
+export const getListedPortraits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ classId: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
@@ -97,14 +98,14 @@ export const getListedPortraits = createServerFn({ method: "GET" })
     const variants = [...new Set(wanted.flatMap((number) => [number, number.toLowerCase(), number.toUpperCase()]))];
     const rows = await context.supabase.from("portraits").select("student_number,storage_path,status,updated_at").in("student_number", variants);
     if (rows.error || !rows.data) return [];
-    const images: { studentNumber: string; image: string }[] = [];
+    const images: { studentNumber: string; image: string; updatedAt: string }[] = [];
     for (const row of rows.data) {
       if (row.status !== "ready") continue;
       if (!wanted.some((number) => number.toLowerCase() === row.student_number.toLowerCase())) continue;
       const file = await context.supabase.storage.from("portraits").download(row.storage_path, { cacheNonce: row.updated_at }, { cache: "no-store" });
       if (file.error || !file.data) continue;
       const bytes = new Uint8Array(await file.data.arrayBuffer());
-      images.push({ studentNumber: row.student_number, image: Buffer.from(bytes).toString("base64") });
+      images.push({ studentNumber: row.student_number, image: Buffer.from(bytes).toString("base64"), updatedAt: row.updated_at });
     }
     return images;
   });
@@ -123,14 +124,15 @@ export const savePortrait = createServerFn({ method: "POST" })
     const cartoon = await pollinationsPortrait(new Uint8Array(bytes), jpeg ? "image/jpeg" : "image/png");
     const stored = await context.supabase.storage.from("portraits").upload(path, cartoon, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
     if (stored.error) throw new Error("Could not store your picture.");
+    const updatedAt = new Date().toISOString();
     const saved = await context.supabase.from("portraits").upsert({
       student_number: id.studentNumber,
       storage_path: path,
       status: "ready",
-      updated_at: new Date().toISOString(),
+      updated_at: updatedAt,
     }, { onConflict: "student_number" });
     if (saved.error) throw new Error("Could not save your picture.");
-    return { ok: true as const, image: Buffer.from(cartoon).toString("base64") };
+    return { ok: true as const, image: Buffer.from(cartoon).toString("base64"), updatedAt };
   });
 
 export const getRoster = createServerFn({ method: "GET" })
