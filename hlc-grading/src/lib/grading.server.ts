@@ -127,7 +127,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
   const tops = (k: Kind) => assessments.filter((a) => a.kind === k).map((a) => ({
     id: a.id, title: a.title, kind: a.kind,
     mine: entryPct(a, map.get(key(a.id, me.id))),
-    top3: assessmentTop3(a, students, map).map((p) => ({ rank: p.rank, name: name(p.studentId), isMe: p.studentId === me.id })),
+    top3: assessmentTop3(a, students, map).map((p) => ({ rank: p.rank, name: name(p.studentId), isMe: p.studentId === me.id, studentNumber: numberOf(students, p.studentId) })),
   }));
   const board = leaderboard(assessments, students, map);
   const standing = overallLeaderboard(students, assessments, map);
@@ -152,7 +152,7 @@ export function buildStudentView(d: Loaded, studentId: string, classes: { id: st
 }
 
 export interface NameHighlight {
-  top3: { assessmentId: string; rank: number; name: string; isMe: boolean }[];
+  top3: { assessmentId: string; rank: number; name: string; isMe: boolean; studentNumber: string | null }[];
   board: { rank: number; name: string; total: number; sq: number; cq: number; isMe: boolean; studentNumber: string | null }[];
   overallBoard: { rank: number; name: string; isMe: boolean; studentNumber: string | null }[];
   card: { sq: number; cq: number; rank: number | null };
@@ -163,9 +163,12 @@ function listedNumber(row: { [key: string]: Json | undefined }): string | null {
   return typeof value === "string" && value ? value : null;
 }
 
-/** Student numbers whose portraits may appear: honors top 3, and overall 10th or better, including a tie at 10th. */
+/** Student numbers whose portraits may appear: honors top 3, each quiz card's names, and overall 10th or better, including a tie at 10th. */
 export function listedPortraitNumbers(highlights: NameHighlight): string[] {
   const numbers = new Set<string>();
+  for (const row of highlights.top3) {
+    if (row.studentNumber) numbers.add(row.studentNumber);
+  }
   for (const row of highlights.board) {
     if (row.rank <= 3 && row.studentNumber) numbers.add(row.studentNumber);
   }
@@ -197,6 +200,7 @@ export function parseHighlight(value: Json): NameHighlight {
       rank: Number(field(p, "rank")),
       name: String(field(p, "name") ?? ""),
       isMe: field(p, "isMe") === true,
+      studentNumber: listedNumber(p),
     })),
     board: list("board").map((p) => ({
       rank: Number(field(p, "rank")),
@@ -250,7 +254,7 @@ export function buildStudentViewSafe(d: Loaded, studentId: string, classes: { id
   const tops = (k: Kind) => assessments.filter((a) => a.kind === k).map((a) => ({
     id: a.id, title: a.title, kind: a.kind,
     mine: entryPct(a, map.get(key(a.id, me.id))),
-    top3: highlights.top3.filter((p) => p.assessmentId === a.id).map((p) => ({ rank: p.rank, name: p.name, isMe: p.isMe })),
+    top3: highlights.top3.filter((p) => p.assessmentId === a.id).map((p) => ({ rank: p.rank, name: p.name, isMe: p.isMe, studentNumber: p.studentNumber })),
   }));
   return {
     role: "student" as const,

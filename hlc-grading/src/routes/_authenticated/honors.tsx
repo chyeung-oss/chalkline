@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_authenticated/honors")({
 });
 
 type Stat = { n: number; mean: number | null; sd: number | null; fail: number; absent: number };
-type Top = { rank: number; name: string; isMe?: boolean; pct?: number };
+type Top = { rank: number; name: string; isMe?: boolean; pct?: number; studentNumber?: string | null };
 
 function Board({ rows, note, portraitFor }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }[]; note?: string; portraitFor?: (row: { rank: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }) => { src: string; version: string } | null }) {
   const top = rows.filter((r) => r.rank <= 3);
@@ -76,7 +76,7 @@ function StatsTable({ rows }: { rows: { id: string; title: string; kind: Kind; s
   );
 }
 
-function QuizCards({ quizzes }: { quizzes: { id: string; title: string; kind: Kind; stats: Stat; top3: Top[] }[] }) {
+function QuizCards({ quizzes, portraitFor }: { quizzes: { id: string; title: string; kind: Kind; stats: Stat; top3: Top[] }[]; portraitFor?: (place: Top) => { src: string; version: string } | null }) {
   if (quizzes.length === 0) return <Empty>No quizzes yet.</Empty>;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -97,6 +97,7 @@ function QuizCards({ quizzes }: { quizzes: { id: string; title: string; kind: Ki
               {q.top3.map((p, i) => (
                 <li key={i} className={cn("flex min-h-11 items-center gap-3 border-b py-2 text-base last:border-b-0", p.isMe && "text-primary")}>
                   <RankBadge rank={p.rank} />
+                  {portraitFor ? <PortraitMark {...(portraitFor(p) ?? { src: null })} /> : null}
                   <span className={cn("min-w-0 flex-1", p.rank === 1 && "font-semibold")}>{p.name}{p.isMe ? " (you)" : ""}</span>
                   {p.pct != null && <span className="font-serif text-xl font-semibold">{fmt(p.pct)}%</span>}
                 </li>
@@ -180,7 +181,7 @@ function StudentHonors({ v }: { v: StudentView }) {
   const quizzes = (mine ? placed : [...v.sq, ...v.cq]).filter((quiz) => shown.has(quiz.id)).map((quiz) => ({
     ...quiz,
     stats: byId.get(quiz.id)?.stats ?? { n: 0, mean: null, sd: null, fail: 0, absent: 0 },
-    top3: quiz.top3.map((place) => ({ rank: place.rank, name: place.name, isMe: place.isMe })),
+    top3: quiz.top3.map((place) => ({ rank: place.rank, name: place.name, isMe: place.isMe, studentNumber: place.studentNumber })),
   }));
   useEffect(() => {
     if (!mine) return;
@@ -195,7 +196,7 @@ function StudentHonors({ v }: { v: StudentView }) {
       <PaperFilter selected={selected} onSelected={setSelected} hint={mine ? "Showing the quizzes where you placed." : "The quizzes leaderboard stays for the whole term."} trailing={{ label: "Your top three", pressed: mine, onClick: () => setMine((on) => !on) }} />
       <div ref={papers}>
         <Section title={mine ? "Your top three" : "Quizzes"} note="The top three names. Scores of other students are not shown.">
-          {quizzes.length === 0 ? <Empty>{mine && placed.length === 0 ? "You have no top-three place yet." : listed.some((p) => p.kind === "SQ" || p.kind === "CQ") ? "No quizzes match this choice." : "No quizzes yet."}</Empty> : <QuizCards quizzes={quizzes} />}
+          {quizzes.length === 0 ? <Empty>{mine && placed.length === 0 ? "You have no top-three place yet." : listed.some((p) => p.kind === "SQ" || p.kind === "CQ") ? "No quizzes match this choice." : "No quizzes yet."}</Empty> : <QuizCards quizzes={quizzes} portraitFor={(place) => boardPortrait({ portraits: portraits.data, studentNumber: place.studentNumber, isMe: !!place.isMe, mine: portrait.data })} />}
         </Section>
       </div>
       {!mine && (

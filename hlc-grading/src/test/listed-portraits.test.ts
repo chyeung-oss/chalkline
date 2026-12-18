@@ -27,4 +27,14 @@ describe("listed portraits", () => {
     });
     expect(listedPortraitNumbers(highlights)).toEqual([]);
   });
+
+  it("includes each quiz-card name and leaves a place after 10th without a portrait", () => {
+    const highlights = parseHighlight({
+      top3: [{ assessmentId: "quiz", rank: 2, name: "Ada", isMe: false, studentNumber: "HLCQ" }],
+      overallBoard: [{ rank: 11, name: "Bea", isMe: false, studentNumber: "HLC11" }],
+    });
+    expect(highlights.top3[0]?.studentNumber).toBe("HLCQ");
+    expect(highlights.overallBoard[0]?.studentNumber).toBeNull();
+    expect(listedPortraitNumbers(highlights)).toEqual(["HLCQ"]);
+  });
 });

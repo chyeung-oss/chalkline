@@ -84,7 +84,7 @@ export const getPortrait = createServerFn({ method: "POST" })
     return { image: Buffer.from(bytes).toString("base64"), status: "ready" as const, updatedAt: row.data.updated_at };
   });
 
-/** Portraits for the overall top 10 and the honors top 3 only. The caller cannot name other students. */
+/** Portraits for the overall top 10, the honors top 3, and the names on each quiz card. The caller cannot name other students. */
 export const getListedPortraits = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ classId: z.string().uuid() }).parse(d))
