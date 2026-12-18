@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { getView } from "@/lib/grading.functions";
-import { Empty } from "./portal";
+import { StudentPortrait } from "@/components/student-portrait";
+import { Empty, PageHeader } from "./portal";
 import { useAppState } from "@/lib/app-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -14,12 +15,24 @@ export function NonDataState({ v }: { v: ViewData }) {
   return null;
 }
 
+/** Greeting row under the grading bar. The signed-in student's picture is the far-right item. */
+export function StudentWelcome({ v }: { v: StudentView }) {
+  const { role } = useAppState();
+  return (
+    <PageHeader
+      title={`Welcome back ${v.me.name}`}
+      subtitle={`${v.me.class_label}, no. ${v.me.class_number}, ${v.cls.name} ${v.cls.term}`}
+      actions={<><StudentClassPicker v={v} />{role === "student" && <StudentPortrait />}</>}
+    />
+  );
+}
+
 export function StudentClassPicker({ v }: { v: StudentView }) {
   const { role, setClassId } = useAppState();
   if (role === "teacher" || v.classes.length < 2) return null;
   return (
     <Select value={v.cls.id} onValueChange={setClassId}>
-      <SelectTrigger className="h-8 w-40" aria-label="Class"><SelectValue /></SelectTrigger>
+      <SelectTrigger className="h-11 w-44" aria-label="Class"><SelectValue /></SelectTrigger>
       <SelectContent>{v.classes.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
     </Select>
   );

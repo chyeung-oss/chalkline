@@ -4,10 +4,10 @@ export function ScoreTimeline({ points }: { points: { id: string; label: string;
 
   const width = 640;
   const height = 280;
-  const left = 36;
-  const right = 12;
+  const left = 120;
+  const right = 16;
   const top = 16;
-  const bottom = 72;
+  const bottom = 108;
   const plotW = width - left - right;
   const plotH = height - top - bottom;
   const xAt = (i: number) => left + (plotted.length === 1 ? plotW / 2 : (i / (plotted.length - 1)) * plotW);
