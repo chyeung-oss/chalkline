@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, compareClassRoster, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, displayMark, passCheerLines, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, studentCanSeePaper, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, teacherOverallOrder, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, compareClassRoster, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, displayMark, examPercentLabel, passCheerLines, rankingPartText, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, studentCanSeePaper, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, teacherOverallOrder, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("scores a blank mock and daily as 0, so A2 is earned times 2", () => {
@@ -21,8 +21,14 @@ describe("scoring rules", () => {
     expect(a3StillNeeded(null, null, null)).toEqual({ passed: false, needed: 250 });
     const needed = a3StillNeeded(160, 120, null);
     expect(needed).toEqual({ passed: false, needed: 50 });
-    expect(a3StillNeededLine(needed.passed ? 0 : needed.needed)).toBe("You just need to get 100.0 for your Exam to pass!");
-    expect(a3StillNeededLine(120)).toBe("You just need to get 120.0 for your Exam to pass!");
+    expect(a3StillNeededLine(needed.passed ? 0 : needed.needed)).toBe("You just need to get 50% for your exam to pass!");
+    expect(a3StillNeededLine(120)).toBe("You just need to get 60% for your exam to pass!");
+    expect(a3StillNeededLine(101)).toBe("You just need to get 50.5% for your exam to pass!");
+    expect(examPercentLabel(99)).toBe("50%");
+    expect(examPercentLabel(250)).toBe("125%");
+    expect(rankingPartText(null, "pending")).toBe("Not yet available");
+    expect(rankingPartText(0, "pending")).toBe("0.0");
+    expect(rankingPartText(160, "pending")).toBe("160.0");
     expect(passCheerLines("Ada", false)).toEqual([
       "Ada, add oil ah! 💪",
       "Ada, ga yau ah! 🔥",
@@ -356,15 +362,16 @@ describe("scoring rules", () => {
     expect(board.find((item) => item.studentId === "b")).toMatchObject({ rank: 3 });
     expect(topOverallPlaces(board)).toHaveLength(3);
     const teacher = teacherOverallOrder(students, [
-      { studentId: "a", overall: 160 },
-      { studentId: "b", overall: 100 },
-      { studentId: "c", overall: 160 },
-      { studentId: "m", overall: 200 },
+      { studentId: "a", a1: 160, a2: 140, a3: null, overall: 160 },
+      { studentId: "b", a1: null, a2: 80, a3: 100, overall: 100 },
+      { studentId: "c", a1: 150, a2: 150, a3: 180, overall: 160 },
+      { studentId: "m", a1: 200, a2: 200, a3: 200, overall: 200 },
       { studentId: "d", overall: null },
     ]);
     expect(teacher.map((row) => row.studentId)).toEqual(["b", "a", "c", "d"]);
     expect(teacher.map((row) => row.overall)).toEqual([100, 160, 160, null]);
-    expect(teacher.find((row) => row.studentId === "a")).toMatchObject({ name: "Ada", classLabel: "S4A", classNumber: 1 });
+    expect(teacher.find((row) => row.studentId === "a")).toMatchObject({ name: "Ada", classLabel: "S4A", classNumber: 1, a1: 160, a3: null });
+    expect(teacher.find((row) => row.studentId === "b")?.a1).toBeNull();
     expect(teacher.some((row) => row.studentId === "m")).toBe(false);
   });
   it("counts a JFQ paper stored as a section quiz, and does not read the title", () => {

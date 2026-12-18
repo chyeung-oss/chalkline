@@ -235,7 +235,7 @@ export function computeOverall(a1: number | null, a2: number | null, a3: number 
   return (a1 ?? 0) * 0.2 + (a2 ?? 0) * 0.4 + (a3 ?? 0) * 0.4;
 }
 
-/** The A3, out of 200, that brings the report card to 100. A mark already at 100 has passed. The shown exam mark is never under 100. */
+/** The A3, out of 200, that brings the report card to 100. A mark already at 100 has passed. The student line shows this as a percentage, never under 50%. */
 export function a3StillNeeded(a1: number | null, a2: number | null, a3: number | null): { passed: true } | { passed: false; needed: number } {
   const overall = computeOverall(a1, a2, a3);
   if (overall != null && overall >= 100) return { passed: true };
@@ -271,9 +271,23 @@ export function visitPassLine(name: string, passed: boolean, store: { getItem(ke
   return line;
 }
 
-/** The A3 still required, out of 200. A calculated mark under 100 is shown as 100, to one decimal. */
+/** The A3 still needed, as a percentage. A result under 50% is shown as 50%. A whole number has no decimal. */
+export function examPercentLabel(neededOutOf200: number): string {
+  const pct = Math.max(50, neededOutOf200 / 2);
+  const tenths = Math.round(pct * 10) / 10;
+  const text = Number.isInteger(tenths) ? String(tenths) : tenths.toFixed(1);
+  return `${text}%`;
+}
+
+/** The exam line a student sees. The percentage is the A3 still needed, and it is never under 50%. */
 export function a3StillNeededLine(needed: number): string {
-  return `You just need to get ${displayMark(Math.max(100, needed))} for your Exam to pass!`;
+  return `You just need to get ${examPercentLabel(needed)} for your exam to pass!`;
+}
+
+/** A report-card part on the teacher ranking. A missing A1 or A3 stays blank on screen, not 0. */
+export function rankingPartText(value: number | null, whenMissing: "pending" | "blank"): string {
+  if (value == null) return whenMissing === "pending" ? "Not yet available" : "—";
+  return displayMark(value);
 }
 
 const CLASS_LABEL_ORDER = ["3A", "3B", "3C", "3D", "3E"] as const;
@@ -306,17 +320,21 @@ export function topOverallPlaces<T extends { rank: number }>(rows: readonly T[])
 /** Teacher dashboard only. Every real student, lowest report-card mark first. A practice student is left out. */
 export function teacherOverallOrder(
   students: readonly { id: string; name: string; class_label: string; class_number: number; practice?: boolean }[],
-  marks: readonly { studentId: string; overall: number | null }[],
+  marks: readonly { studentId: string; a1?: number | null; a2?: number | null; a3?: number | null; overall: number | null }[],
 ) {
-  const byId = new Map(marks.map((mark) => [mark.studentId, mark.overall]));
+  const byId = new Map(marks.map((mark) => [mark.studentId, mark]));
   return students.flatMap((student) => {
     if (student.practice) return [];
+    const mark = byId.get(student.id);
     return [{
       studentId: student.id,
       name: student.name,
       classLabel: student.class_label,
       classNumber: student.class_number,
-      overall: byId.get(student.id) ?? null,
+      a1: mark?.a1 ?? null,
+      a2: mark?.a2 ?? null,
+      a3: mark?.a3 ?? null,
+      overall: mark?.overall ?? null,
     }];
   }).sort((a, b) => {
     if (a.overall == null && b.overall == null) return compareClassRoster({ class_label: a.classLabel, class_number: a.classNumber, name: a.name }, { class_label: b.classLabel, class_number: b.classNumber, name: b.name });

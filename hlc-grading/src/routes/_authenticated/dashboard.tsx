@@ -7,11 +7,12 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { useView } from "@/lib/app-state";
 import { approveCorrection, deleteCorrectionPhoto, previewCorrectionRow, setCorrectionExcuses, setCorrectionReview } from "@/lib/grading.functions";
+import { CopyColumn } from "@/components/copy-column";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
-import { chartLabel, classAverageBeside, compareClassRoster, homeworkLetter, recentImprovement, teacherOverallOrder, topOverallPlaces } from "@/lib/scoring";
+import { chartLabel, classAverageBeside, compareClassRoster, homeworkLetter, rankingPartText, recentImprovement, teacherOverallOrder, topOverallPlaces } from "@/lib/scoring";
 import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -39,29 +40,27 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
   return (
     <div className="page-open space-y-6">
       <PageHeader title="Dashboard" subtitle={`${v.cls.name} ${v.cls.term}. The report-card ranking, lowest first, then absence and the continuous mark. Choose a student above to open that student's own dashboard.`} />
-      <Section title="Overall ranking" note="Every real student, by the report-card mark out of 200. Lowest first. Practice students are left out.">
+      <Section title="Overall ranking" note="Every real student, lowest overall first. A1, A2, A3, and Overall are each out of 200. Select one of those columns to copy only its values.">
         {overall.length === 0 ? <Empty>No students yet.</Empty> : (
           <div className="overflow-x-auto">
-            <table className={tableCls}>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Class</th>
-                  <th className="text-right">Class number</th>
-                  <th className="text-right">Mark</th>
-                </tr>
-              </thead>
-              <tbody>
+            <div className="flex min-w-[52rem] items-start gap-4">
+              <div className="grid min-w-0 flex-1 grid-cols-[minmax(8rem,1.4fr)_5rem_6.5rem] gap-x-3">
+                <div className="select-none border-b py-2 text-sm text-muted-foreground">Name</div>
+                <div className="select-none border-b py-2 text-sm text-muted-foreground">Class</div>
+                <div className="select-none border-b py-2 text-right text-sm text-muted-foreground">Class number</div>
                 {overall.map((row) => (
-                  <tr key={row.studentId}>
-                    <td className="font-medium">{row.name}</td>
-                    <td>{row.classLabel}</td>
-                    <td className="text-right tabular-nums">{row.classNumber}</td>
-                    <td className="text-right font-medium tabular-nums">{fmt(row.overall)}</td>
-                  </tr>
+                  <div key={row.studentId} className="col-span-3 grid grid-cols-subgrid">
+                    <div className="select-none border-b py-2 font-medium">{row.name}</div>
+                    <div className="select-none border-b py-2">{row.classLabel}</div>
+                    <div className="select-none border-b py-2 text-right tabular-nums">{row.classNumber}</div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+              <CopyColumn label="A1" values={overall.map((row) => rankingPartText(row.a1, "pending"))} />
+              <CopyColumn label="A2" values={overall.map((row) => rankingPartText(row.a2, "pending"))} />
+              <CopyColumn label="A3" values={overall.map((row) => rankingPartText(row.a3, "pending"))} />
+              <CopyColumn label="Overall" values={overall.map((row) => rankingPartText(row.overall, "blank"))} />
+            </div>
           </div>
         )}
       </Section>

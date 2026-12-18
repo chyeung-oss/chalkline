@@ -15,7 +15,7 @@ describe("pass line", () => {
     const lines = passCheerLines("Ada", false);
     const shown = lines.filter((line) => screen.queryByText(line));
     expect(shown).toEqual([shown[0]]);
-    expect(screen.getByText("You just need to get 100.0 for your Exam to pass!")).toBeInTheDocument();
+    expect(screen.getByText("You just need to get 50% for your exam to pass!")).toBeInTheDocument();
     expect(screen.queryByText(/80/)).not.toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(20000); });
     expect(screen.getByText(shown[0]!)).toBeInTheDocument();
