@@ -303,6 +303,29 @@ export function topOverallPlaces<T extends { rank: number }>(rows: readonly T[])
   return rows.filter((row) => row.rank <= 10);
 }
 
+/** Teacher dashboard only. Every real student, lowest report-card mark first. A practice student is left out. */
+export function teacherOverallOrder(
+  students: readonly { id: string; name: string; class_label: string; class_number: number; practice?: boolean }[],
+  marks: readonly { studentId: string; overall: number | null }[],
+) {
+  const byId = new Map(marks.map((mark) => [mark.studentId, mark.overall]));
+  return students.flatMap((student) => {
+    if (student.practice) return [];
+    return [{
+      studentId: student.id,
+      name: student.name,
+      classLabel: student.class_label,
+      classNumber: student.class_number,
+      overall: byId.get(student.id) ?? null,
+    }];
+  }).sort((a, b) => {
+    if (a.overall == null && b.overall == null) return compareClassRoster({ class_label: a.classLabel, class_number: a.classNumber, name: a.name }, { class_label: b.classLabel, class_number: b.classNumber, name: b.name });
+    if (a.overall == null) return 1;
+    if (b.overall == null) return -1;
+    return a.overall - b.overall || compareClassRoster({ class_label: a.classLabel, class_number: a.classNumber, name: a.name }, { class_label: b.classLabel, class_number: b.classNumber, name: b.name });
+  });
+}
+
 export function computeWebsams(studentId: string, assessments: Assessment[], map: ScoreMap): Websams {
   const of = (k: Kind) => assessments.filter((a) => a.kind === k).sort((x, y) => x.position - y.position);
   const single = (k: Kind) => {

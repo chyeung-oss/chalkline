@@ -11,7 +11,7 @@ import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
-import { chartLabel, classAverageBeside, compareClassRoster, homeworkLetter, recentImprovement, topOverallPlaces } from "@/lib/scoring";
+import { chartLabel, classAverageBeside, compareClassRoster, homeworkLetter, recentImprovement, teacherOverallOrder, topOverallPlaces } from "@/lib/scoring";
 import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -35,9 +35,36 @@ function DashboardPage() {
 
 function TeacherDashboard({ v }: { v: TeacherView }) {
   const quizzes = v.absence.some((row) => row.absent + row.sat > 0) || v.sq.length + v.cq.length > 0;
+  const overall = teacherOverallOrder(v.students, v.websams);
   return (
     <div className="page-open space-y-6">
-      <PageHeader title="Dashboard" subtitle={`${v.cls.name} ${v.cls.term}. Absence and the continuous mark. Choose a student above to open that student's own dashboard.`} />
+      <PageHeader title="Dashboard" subtitle={`${v.cls.name} ${v.cls.term}. The report-card ranking, lowest first, then absence and the continuous mark. Choose a student above to open that student's own dashboard.`} />
+      <Section title="Overall ranking" note="Every real student, by the report-card mark out of 200. Lowest first. Practice students are left out.">
+        {overall.length === 0 ? <Empty>No students yet.</Empty> : (
+          <div className="overflow-x-auto">
+            <table className={tableCls}>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Class</th>
+                  <th className="text-right">Class number</th>
+                  <th className="text-right">Mark</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overall.map((row) => (
+                  <tr key={row.studentId}>
+                    <td className="font-medium">{row.name}</td>
+                    <td>{row.classLabel}</td>
+                    <td className="text-right tabular-nums">{row.classNumber}</td>
+                    <td className="text-right font-medium tabular-nums">{fmt(row.overall)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
       <CorrectionExcuses v={v} />
       <Section title="HES detention" note="A deadline with no photo, a blank photo, the unmarked original, or a photo that does not correct the marked mistakes.">
         {v.hes.length === 0 ? <Empty>No student is on the HES list.</Empty> : (

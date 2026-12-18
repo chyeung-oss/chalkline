@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, compareClassRoster, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, displayMark, passCheerLines, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, studentCanSeePaper, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, compareClassRoster, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, displayMark, passCheerLines, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, studentCanSeePaper, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, teacherOverallOrder, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("scores a blank mock and daily as 0, so A2 is earned times 2", () => {
@@ -343,6 +343,7 @@ describe("scoring rules", () => {
       { id: "a", student_number: "a", class_label: "S4A", class_number: 1, name: "Ada" },
       { id: "b", student_number: "b", class_label: "S4A", class_number: 2, name: "Bo" },
       { id: "c", student_number: "c", class_label: "S4A", class_number: 3, name: "Cara" },
+      { id: "d", student_number: "d", class_label: "3B", class_number: 4, name: "Dee" },
       { id: "m", student_number: "math", class_label: "S4A", class_number: 99, name: "Math Test", practice: true },
     ];
     const papers: Assessment[] = [{ id: "term", kind: "TERM", title: "Term test", total: 100, position: 1 }];
@@ -353,6 +354,18 @@ describe("scoring rules", () => {
     expect(board.find((item) => item.studentId === "a")).toMatchObject({ rank: 1 });
     expect(board.find((item) => item.studentId === "c")).toMatchObject({ rank: 1 });
     expect(board.find((item) => item.studentId === "b")).toMatchObject({ rank: 3 });
+    expect(topOverallPlaces(board)).toHaveLength(3);
+    const teacher = teacherOverallOrder(students, [
+      { studentId: "a", overall: 160 },
+      { studentId: "b", overall: 100 },
+      { studentId: "c", overall: 160 },
+      { studentId: "m", overall: 200 },
+      { studentId: "d", overall: null },
+    ]);
+    expect(teacher.map((row) => row.studentId)).toEqual(["b", "a", "c", "d"]);
+    expect(teacher.map((row) => row.overall)).toEqual([100, 160, 160, null]);
+    expect(teacher.find((row) => row.studentId === "a")).toMatchObject({ name: "Ada", classLabel: "S4A", classNumber: 1 });
+    expect(teacher.some((row) => row.studentId === "m")).toBe(false);
   });
   it("counts a JFQ paper stored as a section quiz, and does not read the title", () => {
     const students: Student[] = ["a", "b", "c", "d"].map((id, index) => ({ id, student_number: id, class_label: "4A", class_number: index + 1, name: id }));
