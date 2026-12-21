@@ -9,6 +9,8 @@ import { sendRequizRequests, setRequizDone, uploadCorrection } from "@/lib/gradi
 import { clearConfirmedPairs, googleRedirectError, readConfirmedPairs, safeMailError, saveConfirmedPairs, teacherMailConsent, type MailPair } from "@/lib/google-auth";
 import { requizAddress, requizMessage } from "@/lib/scoring";
 import { AssessmentName, Empty, Mark, PageHeader, Section, tableCls } from "@/components/portal";
+import { CorrectionEmptyArt, RequizEmptyArt } from "@/components/page-art";
+import { HowToUse } from "@/components/how-to-use";
 import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -52,11 +54,14 @@ function StudentQuizzes({ v }: { v: StudentView }) {
   return (
     <div className="page-open space-y-6">
       <StudentWelcome v={v} />
+      <div className="flex justify-end">
+        <HowToUse page="quizzes" />
+      </div>
       <PageHeader title="Quizzes" subtitle="Upload a correction, or see which quizzes still need a re-quiz." />
       <QuizTabs tab={tab} onChange={setTab} />
       {tab === "upload" ? <UploadCorrections papers={v.corrections} /> : (
         <Section title="Re-quiz progress" note="Every re-quiz. A tick means it is finished.">
-          {v.requiz.length === 0 ? <Empty>No re-quiz.</Empty> : (
+          {v.requiz.length === 0 ? <Empty art={<RequizEmptyArt />}>No re-quiz.</Empty> : (
             <div className="overflow-x-auto">
               <table className={tableCls}>
                 <thead><tr><th className="w-12">Done</th><th>Quiz</th><th className="text-right">Result</th></tr></thead>
@@ -115,7 +120,7 @@ function UploadCorrections({ papers }: { papers: StudentView["corrections"] }) {
   });
   return (
     <Section title="Upload corrections" note="Add a photo of each corrected page before the deadline. Homework does not need a photo.">
-      {papers.length === 0 ? <Empty>No correction to upload.</Empty> : (
+      {papers.length === 0 ? <Empty art={<CorrectionEmptyArt />}>No correction to upload.</Empty> : (
         <ul className="space-y-4">
           {papers.map((paper) => (
             <li key={paper.assessmentId} className="flex flex-wrap items-end justify-between gap-3 border-b pb-4 last:border-b-0 last:pb-0">

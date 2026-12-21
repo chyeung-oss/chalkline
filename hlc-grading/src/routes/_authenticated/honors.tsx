@@ -7,6 +7,8 @@ import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from
 import { paperGroup, visiblePapers } from "@/lib/paper-filter";
 import { KIND_LABEL, type Kind } from "@/lib/scoring";
 import { PortraitMark, boardPortrait, useListedPortraits, useOwnPortrait } from "@/components/student-portrait";
+import { HonorsArt, HonorsEmptyArt } from "@/components/page-art";
+import { HowToUse } from "@/components/how-to-use";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/honors")({
@@ -17,11 +19,11 @@ export const Route = createFileRoute("/_authenticated/honors")({
 type Stat = { n: number; mean: number | null; sd: number | null; fail: number; absent: number };
 type Top = { rank: number; name: string; isMe?: boolean; pct?: number; studentNumber?: string | null };
 
-function Board({ rows, note, portraitFor }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }[]; note?: string; portraitFor?: (row: { rank: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }) => { src: string; version: string } | null }) {
+function Board({ rows, note, portraitFor, illustrated }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }[]; note?: string; portraitFor?: (row: { rank: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }) => { src: string; version: string } | null; illustrated?: boolean }) {
   const top = rows.filter((r) => r.rank <= 3);
   return (
     <Section title="Quizzes leaderboard" {...(note ? { note } : {})}>
-      {top.length === 0 ? <Empty>No placements yet.</Empty> : (
+      {top.length === 0 ? <Empty {...(illustrated ? { art: <HonorsEmptyArt /> } : {})}>No placements yet.</Empty> : (
         <ol>
           {top.map((r, i) => (
             <li key={i} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-4 last:border-b-0", r.rank === 1 && "border-l-4 border-l-primary pl-4", r.isMe && "text-primary")}>
@@ -191,12 +193,20 @@ function StudentHonors({ v }: { v: StudentView }) {
   return (
     <div className="page-open space-y-6">
       <StudentWelcome v={v} />
-      <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The quizzes leaderboard, then the top three on each quiz.`} />
-      <Board rows={v.board} portraitFor={(row) => boardPortrait({ portraits: portraits.data, studentNumber: row.studentNumber, isMe: !!row.isMe, mine: portrait.data })} />
+      <div className="flex justify-end">
+        <HowToUse page="honors" />
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The quizzes leaderboard, then the top three on each quiz.`} />
+        </div>
+        <HonorsArt className="mb-6" />
+      </div>
+      <Board illustrated rows={v.board} portraitFor={(row) => boardPortrait({ portraits: portraits.data, studentNumber: row.studentNumber, isMe: !!row.isMe, mine: portrait.data })} />
       <PaperFilter selected={selected} onSelected={setSelected} hint={mine ? "Showing the quizzes where you placed." : "The quizzes leaderboard stays for the whole term."} trailing={{ label: "Your top three", pressed: mine, onClick: () => setMine((on) => !on) }} />
       <div ref={papers}>
         <Section title={mine ? "Your top three" : "Quizzes"} note="The top three names. Scores of other students are not shown.">
-          {quizzes.length === 0 ? <Empty>{mine && placed.length === 0 ? "You have no top-three place yet." : listed.some((p) => p.kind === "SQ" || p.kind === "CQ") ? "No quizzes match this choice." : "No quizzes yet."}</Empty> : <QuizCards quizzes={quizzes} portraitFor={(place) => boardPortrait({ portraits: portraits.data, studentNumber: place.studentNumber, isMe: !!place.isMe, mine: portrait.data })} />}
+          {quizzes.length === 0 ? <Empty art={<HonorsEmptyArt />}>{mine && placed.length === 0 ? "You have no top-three place yet." : listed.some((p) => p.kind === "SQ" || p.kind === "CQ") ? "No quizzes match this choice." : "No quizzes yet."}</Empty> : <QuizCards quizzes={quizzes} portraitFor={(place) => boardPortrait({ portraits: portraits.data, studentNumber: place.studentNumber, isMe: !!place.isMe, mine: portrait.data })} />}
         </Section>
       </div>
       {!mine && (

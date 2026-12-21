@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { CountMark } from "@/components/count-mark";
+import { HowToUse } from "@/components/how-to-use";
+import { ReportCardArt } from "@/components/page-art";
 import { PassLine } from "@/components/pass-line";
 import { PortraitMark, boardPortrait, useListedPortraits, useOwnPortrait } from "@/components/student-portrait";
 import { createFileRoute } from "@tanstack/react-router";
@@ -17,6 +20,7 @@ import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { dashboardMotionAllowed, markDashboardMotionPlayed } from "@/lib/visit-motion";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -145,6 +149,10 @@ function PersonalDashboard({ v }: { v: StudentView }) {
   const [focus, setFocus] = useState<MarkFocus>("all");
   const portrait = useOwnPortrait();
   const listed = useListedPortraits(v.cls.id);
+  const [play] = useState(() => dashboardMotionAllowed());
+  useEffect(() => {
+    if (play) markDashboardMotionPlayed();
+  }, [play]);
   const topIds = new Set([...v.sq, ...v.cq].filter((quiz) => quiz.top3.some((place) => place.isMe)).map((quiz) => quiz.id));
   const shown = visiblePapers(v.papers.map((paper) => ({ ...paper, group: paperGroup(paper.kind), top3: topIds.has(paper.id) })), selected, focus);
   const mark = (p: StudentView["papers"][number]) => {
@@ -155,11 +163,22 @@ function PersonalDashboard({ v }: { v: StudentView }) {
   return (
     <div className="page-open space-y-6">
       <StudentWelcome v={v} />
+      <div className="flex justify-end">
+        <HowToUse page="dashboard" />
+      </div>
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
-        <div className="border-l-4 border-primary bg-card px-5 py-6">
-          <p className="text-sm text-muted-foreground">The mark that will appear on the report card</p>
-          <p className="mt-2 font-serif text-6xl font-semibold leading-none text-primary">{fmt(v.websams.overall)}</p>
-          <p className="mt-2 text-sm text-muted-foreground">Out of 200.</p>
+        <div className={cn("border-l-4 border-primary bg-card px-5 py-6", play ? "report-glow" : "report-glow-still")}>
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-muted-foreground">The mark that will appear on the report card</p>
+              <p className="mt-2 font-serif text-6xl font-semibold leading-none text-primary"><CountMark value={v.websams.overall} play={play} /></p>
+              <p className="mt-2 text-sm text-muted-foreground">Out of 200.</p>
+            </div>
+            <ReportCardArt className="mt-1 hidden sm:block" />
+          </div>
+          <div className="mt-3 sm:hidden">
+            <ReportCardArt className="h-20 w-16" />
+          </div>
           <dl className="mt-3 grid grid-cols-3 gap-3 border-t pt-3">
             {([
               ["A1", v.websams.a1, true],
@@ -171,7 +190,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
                 <div key={code}>
                   <dt className="text-sm font-medium leading-5">{code}</dt>
                   <dd className="text-sm leading-5 text-muted-foreground">out of 200</dd>
-                  <dd className={pending ? "mt-0.5 text-sm leading-5 text-muted-foreground" : "mt-0.5 font-serif text-2xl font-semibold leading-none"}>{pending ? "Not yet available" : fmt(value)}</dd>
+                  <dd className={pending ? "mt-0.5 text-sm leading-5 text-muted-foreground" : "mt-0.5 font-serif text-2xl font-semibold leading-none"}>{pending ? <CountMark value={null} play={false} missing="Not yet available" /> : <CountMark value={value} play={play} />}</dd>
                 </div>
               );
             })}
@@ -180,7 +199,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
         </div>
         <div className="rounded-lg border bg-card p-5">
           <h2 className="font-semibold">Overall ranking</h2>
-          <p className="mt-3 font-serif text-5xl font-semibold leading-none text-primary">{v.card.rank == null ? "—" : placeWord(v.card.rank)}</p>
+          <p className="mt-3 font-serif text-5xl font-semibold leading-none text-primary">{v.card.rank == null ? "—" : <span className={play ? "rank-rise" : undefined}>{placeWord(v.card.rank)}</span>}</p>
           <p className="mt-2 text-sm text-muted-foreground">{v.card.rank == null ? "Not available" : "From the report card mark, out of 200."}</p>
           {topOverallPlaces(v.overallBoard).length > 0 && (
             <ol className="mt-4 border-t">
@@ -213,7 +232,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           <p>{recentImprovement(v.papers, "CQ")}</p>
         </div>
         {shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
-          <ScoreTimeline points={shown.map((p) => ({ id: p.id, label: chartLabel(p.title), mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
+          <ScoreTimeline draw={play} points={shown.map((p) => ({ id: p.id, label: chartLabel(p.title), mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
         )}
       </Section>
       <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and your ranking stay for the whole term." />

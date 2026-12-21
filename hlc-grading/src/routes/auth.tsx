@@ -6,6 +6,7 @@ import { studentSignInOptions } from "@/lib/google-auth";
 import { portalRoleFromUser } from "@/lib/scoring";
 import { takeUnknownAccount } from "@/lib/unknown-account";
 import { Button } from "@/components/ui/button";
+import { SignInArt } from "@/components/page-art";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -58,6 +59,7 @@ function AuthPage() {
           <div>
             <h1 className="text-5xl font-semibold leading-tight">Grading Portal</h1>
             <p className="mt-4 max-w-md text-lg opacity-85">Your marks are in, the ranking is set, and the top three are named.</p>
+            <SignInArt className="mt-8" />
           </div>
         </div>
       </div>

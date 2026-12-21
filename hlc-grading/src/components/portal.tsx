@@ -41,8 +41,14 @@ export function Section({ title, note, children, className }: { title: string; n
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-md border border-dashed bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">{children}</p>;
+export function Empty({ children, art }: { children: ReactNode; art?: ReactNode }) {
+  if (!art) return <p className="rounded-md border border-dashed bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">{children}</p>;
+  return (
+    <div className="rounded-md border border-dashed bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">
+      <div className="mb-3 flex justify-center">{art}</div>
+      <p>{children}</p>
+    </div>
+  );
 }
 
 export function Mark({ v, total }: { v: number | "ABS" | null; total?: number | null }) {

@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { getListedPortraits, getPortrait, savePortrait } from "@/lib/grading.functions";
 import { Button } from "@/components/ui/button";
+import { CameraSetupArt } from "@/components/page-art";
 
 const freshPortrait = { staleTime: 0, refetchOnMount: "always" as const };
 
@@ -162,11 +163,16 @@ const SETUP_LINES = ["Face the camera", "Face inside the frame", "Good light", "
 export function PortraitSetup() {
   return (
     <section className="mx-auto max-w-lg space-y-4">
-      <h1 className="font-serif text-3xl font-semibold">Set your profile picture</h1>
-      <p className="text-base">The camera is the only way to take it. There is no file upload.</p>
-      <ul className="space-y-1 text-base">
-        {SETUP_LINES.map((line) => <li key={line}>{line}</li>)}
-      </ul>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1 space-y-4">
+          <h1 className="font-serif text-3xl font-semibold">Set your profile picture</h1>
+          <p className="text-base">The camera is the only way to take it. There is no file upload.</p>
+          <ul className="space-y-1 text-base">
+            {SETUP_LINES.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        </div>
+        <CameraSetupArt />
+      </div>
       <StudentPortrait />
     </section>
   );
