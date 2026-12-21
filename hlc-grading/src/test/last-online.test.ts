@@ -46,6 +46,7 @@ describe("last online", () => {
   it("records a student visit and shows the time on the teacher dashboard only", () => {
     expect(migration).toContain("last_seen_at");
     expect(migration).toContain("touch_last_seen");
+    expect(migration).toContain("from anon");
     expect(migration).toContain("if public.is_teacher() then");
     expect(migration).not.toMatch(/update\s+public\.scores/i);
     expect(studentShell).toContain("recordStudentVisit");

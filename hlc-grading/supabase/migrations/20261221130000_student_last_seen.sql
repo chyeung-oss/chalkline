@@ -38,4 +38,5 @@ end;
 $$;
 
 revoke all on function public.touch_last_seen() from public;
+revoke all on function public.touch_last_seen() from anon;
 grant execute on function public.touch_last_seen() to authenticated;
