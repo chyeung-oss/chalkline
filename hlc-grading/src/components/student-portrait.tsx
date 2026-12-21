@@ -3,6 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { getListedPortraitIndex, getListedPortraitThumb, getPortrait, savePortrait } from "@/lib/grading.functions";
+import { useAppState } from "@/lib/app-state";
+import { canSetPortrait } from "@/lib/portrait-gate";
+import { PORTRAIT_EDGE } from "@/lib/portrait";
 import { readPortraitThumbCache, writePortraitThumbCache } from "@/lib/portrait-cache";
 import { Button } from "@/components/ui/button";
 
@@ -134,15 +137,16 @@ export function PortraitCamera({ onClose, onCapture }: { onClose: () => void; on
       return;
     }
     const side = Math.min(video.videoWidth, video.videoHeight);
+    const edge = Math.min(side, PORTRAIT_EDGE);
     const canvas = document.createElement("canvas");
-    canvas.width = side;
-    canvas.height = side;
+    canvas.width = edge;
+    canvas.height = edge;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       toast.error("Could not read that photo.");
       return;
     }
-    ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, side, side);
+    ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, edge, edge);
     const data = canvas.toDataURL("image/jpeg", 0.92);
     onCapture(data.slice(data.indexOf(",") + 1));
   }
@@ -188,16 +192,23 @@ export function PortraitCamera({ onClose, onCapture }: { onClose: () => void; on
   );
 }
 
-/** The signed-in student's picture, on the welcome row. A tap opens the camera only while no icon is saved. */
+/** The signed-in student's picture, on the welcome row. A tap opens the camera while no icon is saved. The Math tester can tap again to replace it. */
+function saveMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : "Could not save your picture.";
+  if (message.includes("invalid_type") || message.includes("expected object")) return "Could not save your picture.";
+  return message;
+}
+
 export function StudentPortrait() {
   const queryClient = useQueryClient();
+  const { role, email } = useAppState();
   const portrait = useOwnPortrait();
   const saveFn = useServerFn(savePortrait);
   const [camera, setCamera] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const src = portraitSrc(portrait.data?.image);
-  const locked = !!src;
+  const canSave = canSetPortrait(role, portrait.data?.image, email);
 
   async function runSave(image: string) {
     setFailed(null);
@@ -207,7 +218,7 @@ export function StudentPortrait() {
       queryClient.setQueryData(["portrait"], { image: result.image, status: "ready" as const, updatedAt: result.updatedAt });
       void queryClient.invalidateQueries({ queryKey: ["listed-portraits"] });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not save your picture.";
+      const message = saveMessage(error);
       setFailed(message);
       toast.error(message);
     } finally {
@@ -217,7 +228,7 @@ export function StudentPortrait() {
 
   return (
     <div data-guide="profile-photo" className="flex max-w-40 flex-col items-end gap-1">
-      {locked ? (
+      {src && !canSave ? (
         <img src={src} alt="" className="size-32 rounded-md object-cover" />
       ) : (
         <button
@@ -230,17 +241,21 @@ export function StudentPortrait() {
             setCamera(true);
           }}
         >
-          <span
-            className="default-icon inline-flex size-32 shrink-0 items-center justify-center rounded-md bg-neutral-300 text-lg font-semibold leading-none text-neutral-600 ring-2 ring-neutral-400"
-            aria-hidden="true"
-          >
-            HLC
-          </span>
-          <span className="text-center text-sm text-muted-foreground">{saving ? "Saving…" : "No icon yet."}</span>
+          {src ? (
+            <img src={src} alt="" className="size-32 rounded-md object-cover" />
+          ) : (
+            <span
+              className="default-icon inline-flex size-32 shrink-0 items-center justify-center rounded-md bg-neutral-300 text-lg font-semibold leading-none text-neutral-600 ring-2 ring-neutral-400"
+              aria-hidden="true"
+            >
+              HLC
+            </span>
+          )}
+          {src ? null : <span className="text-center text-sm text-muted-foreground">{saving ? "Saving…" : "No icon yet."}</span>}
         </button>
       )}
       {failed ? <p className="text-right text-sm text-destructive" role="alert">{failed}</p> : null}
-      {camera && !locked ? (
+      {camera && canSave ? (
         <PortraitCamera
           onClose={() => setCamera(false)}
           onCapture={(image) => {

@@ -1,9 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
 import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, listedPortraitNumbers, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
+import { canReplacePortrait, portraitSaveImage } from "./portrait-gate";
 import { fitPortraitJpeg, portraitFilePath, portraitThumbJpeg, portraitThumbPath } from "./portrait";
 import { GRADES, KINDS, compareClassRoster, computeWebsams, enteredMark, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
 
@@ -127,34 +130,68 @@ function studentPhoto(image: string): Uint8Array {
   return new Uint8Array(bytes);
 }
 
+type PortraitStore = Caller & { supabase: SupabaseClient<Database> };
+
+async function readReadyPortrait(context: PortraitStore, studentNumber: string) {
+  const row = await context.supabase.from("portraits").select("storage_path,status,updated_at").eq("student_number", studentNumber).maybeSingle();
+  if (row.error || !row.data || row.data.status !== "ready") return null;
+  const file = await context.supabase.storage.from("portraits").download(row.data.storage_path, { cacheNonce: row.data.updated_at }, { cache: "no-store" });
+  if (file.error || !file.data) return null;
+  const bytes = new Uint8Array(await file.data.arrayBuffer());
+  return { ok: true as const, image: Buffer.from(bytes).toString("base64"), updatedAt: row.data.updated_at };
+}
+
+/** Stores the camera photo as the icon. The photo is not sent to Pollinations and is not turned into a cartoon. */
+async function storeStudentPhoto(context: PortraitStore, image: string) {
+  const id = who(context);
+  if (id.role !== "student" || !id.studentNumber) throw new Error("Only a student can save a profile picture.");
+  const existing = await context.supabase.from("portraits").select("status").eq("student_number", id.studentNumber).maybeSingle();
+  if (existing.error) throw new Error("Could not save your picture.");
+  if (existing.data?.status === "ready" && !canReplacePortrait(context.email)) throw new Error("Your icon is already saved.");
+  const photo = fitPortraitJpeg(studentPhoto(image));
+  if (!photo) throw new Error("Could not read that photo.");
+  const thumb = portraitThumbJpeg(photo);
+  if (!thumb) throw new Error("Could not store your picture.");
+  const path = portraitFilePath(id.studentNumber);
+  const stored = await context.supabase.storage.from("portraits").upload(path, photo, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
+  if (stored.error) throw new Error("Could not store your picture.");
+  const storedThumb = await context.supabase.storage.from("portraits").upload(portraitThumbPath(id.studentNumber), thumb, { upsert: true, contentType: "image/jpeg", cacheControl: "3600" });
+  if (storedThumb.error) throw new Error("Could not store your picture.");
+  const updatedAt = new Date().toISOString();
+  const saved = await context.supabase.from("portraits").upsert({
+    student_number: id.studentNumber,
+    storage_path: path,
+    status: "ready",
+    updated_at: updatedAt,
+  }, { onConflict: "student_number" });
+  if (saved.error) throw new Error("Could not save your picture.");
+  return { ok: true as const, image: Buffer.from(photo).toString("base64"), updatedAt };
+}
+
+/**
+ * Older pages send the camera photo here first, then call save with no photo.
+ * This stores the photo. It does not call Pollinations.
+ */
+export const generatePortrait = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => {
+    const image = portraitSaveImage(d);
+    if (!image) throw new Error("Could not save your picture.");
+    return { image };
+  })
+  .handler(async ({ context, data }) => storeStudentPhoto(context, data.image));
+
 /** Saves the camera photo as the icon. The photo is not sent to Pollinations and is not turned into a cartoon. */
 export const savePortrait = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ image: z.string().min(32).max(7_000_000) }).parse(d))
+  .inputValidator((d) => ({ image: portraitSaveImage(d) }))
   .handler(async ({ context, data }) => {
+    if (data.image) return storeStudentPhoto(context, data.image);
     const id = who(context);
     if (id.role !== "student" || !id.studentNumber) throw new Error("Only a student can save a profile picture.");
-    const existing = await context.supabase.from("portraits").select("status").eq("student_number", id.studentNumber).maybeSingle();
-    if (existing.error) throw new Error("Could not save your picture.");
-    if (existing.data?.status === "ready") throw new Error("Your icon is already saved.");
-    const photo = fitPortraitJpeg(studentPhoto(data.image));
-    if (!photo) throw new Error("Could not read that photo.");
-    const thumb = portraitThumbJpeg(photo);
-    if (!thumb) throw new Error("Could not store your picture.");
-    const path = portraitFilePath(id.studentNumber);
-    const stored = await context.supabase.storage.from("portraits").upload(path, photo, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
-    if (stored.error) throw new Error("Could not store your picture.");
-    const storedThumb = await context.supabase.storage.from("portraits").upload(portraitThumbPath(id.studentNumber), thumb, { upsert: true, contentType: "image/jpeg", cacheControl: "3600" });
-    if (storedThumb.error) throw new Error("Could not store your picture.");
-    const updatedAt = new Date().toISOString();
-    const saved = await context.supabase.from("portraits").upsert({
-      student_number: id.studentNumber,
-      storage_path: path,
-      status: "ready",
-      updated_at: updatedAt,
-    }, { onConflict: "student_number" });
-    if (saved.error) throw new Error("Could not save your picture.");
-    return { ok: true as const, image: Buffer.from(photo).toString("base64"), updatedAt };
+    const saved = await readReadyPortrait(context, id.studentNumber);
+    if (!saved) throw new Error("Could not save your picture.");
+    return saved;
   });
 
 export const getRoster = createServerFn({ method: "GET" })
