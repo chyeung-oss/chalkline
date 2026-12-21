@@ -1,3 +1,4 @@
+import { GuideNote } from "@/components/guide-note";
 import { PAPER_GROUPS, togglePaper, type MarkFocus } from "@/lib/paper-filter";
 import { cn } from "@/lib/utils";
 
@@ -64,8 +65,10 @@ export function PaperFilter({
             {focus === "top3" && "Quizzes where you placed in the top three. A place needs at least 50%."}
             {focus === "all" && "Choose Homework to see only your letters. Absent homework stays ABS, and a blank stays not yet entered."}
           </p>
+          <GuideNote target="mark-filters" />
         </div>
       )}
+      <GuideNote target="paper-filters" />
     </section>
   );
 }

@@ -9,9 +9,11 @@ import { sendRequizRequests, setRequizDone, uploadCorrection } from "@/lib/gradi
 import { clearConfirmedPairs, googleRedirectError, readConfirmedPairs, safeMailError, saveConfirmedPairs, teacherMailConsent, type MailPair } from "@/lib/google-auth";
 import { requizAddress, requizMessage } from "@/lib/scoring";
 import { AssessmentName, Empty, Mark, PageHeader, Section, tableCls } from "@/components/portal";
-import { CorrectionEmptyArt, RequizEmptyArt } from "@/components/page-art";
+import { CorrectionEmptyArt, QuizzesArt, RequizEmptyArt } from "@/components/page-art";
+import { GuideNote } from "@/components/guide-note";
 import { HowToUse } from "@/components/how-to-use";
-import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
+import { GuideProvider, useGuide } from "@/lib/guide-state";
+import { NonDataState, StudentPageHeading, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
@@ -50,16 +52,31 @@ function QuizTabs({ tab, onChange }: { tab: "upload" | "progress"; onChange: (ta
 }
 
 function StudentQuizzes({ v }: { v: StudentView }) {
+  return (
+    <GuideProvider page="quizzes">
+      <StudentQuizzesBody v={v} />
+    </GuideProvider>
+  );
+}
+
+function StudentQuizzesBody({ v }: { v: StudentView }) {
   const [tab, setTab] = useState<"upload" | "progress">("upload");
+  const guide = useGuide();
+  const showUpload = tab === "upload" || !!guide?.open;
+  const showProgress = tab === "progress" || !!guide?.open;
   return (
     <div className="page-open student-play space-y-6">
       <StudentWelcome v={v} />
       <div className="flex justify-end">
-        <HowToUse page="quizzes" onStep={(target) => setTab(target === "requiz-progress" ? "progress" : "upload")} />
+        <HowToUse page="quizzes" />
       </div>
-      <PageHeader title="Quizzes" subtitle="Upload a correction, or see which quizzes still need a re-quiz." />
-      <QuizTabs tab={tab} onChange={setTab} />
-      {tab === "upload" ? <div data-guide="upload-corrections"><UploadCorrections papers={v.corrections} /></div> : (
+      <StudentPageHeading title="Quizzes" subtitle="Upload a correction, or see which quizzes still need a re-quiz." art={<QuizzesArt className="mb-6" />} />
+      <div>
+        <QuizTabs tab={tab} onChange={setTab} />
+        <GuideNote target="quiz-tabs" />
+      </div>
+      {showUpload ? <div data-guide="upload-corrections"><UploadCorrections papers={v.corrections} /><GuideNote target="upload-corrections" /></div> : null}
+      {showProgress ? (
         <div data-guide="requiz-progress">
         <Section title="Re-quiz progress" note="Every re-quiz. A tick means it is finished.">
           {v.requiz.length === 0 ? <Empty art={<RequizEmptyArt />}>No re-quiz.</Empty> : (
@@ -77,8 +94,9 @@ function StudentQuizzes({ v }: { v: StudentView }) {
             </div>
           )}
         </Section>
+        <GuideNote target="requiz-progress" />
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { CountMark } from "@/components/count-mark";
+import { GuideNote } from "@/components/guide-note";
 import { HowToUse } from "@/components/how-to-use";
+import { GuideProvider } from "@/lib/guide-state";
 import { HonorCounts } from "@/components/honor-counts";
 import { ReportCardArt } from "@/components/page-art";
 import { PassLine } from "@/components/pass-line";
@@ -17,7 +19,7 @@ import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } 
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
 import { chartLabel, classAverageBeside, compareClassRoster, homeworkLetter, rankingPartText, recentImprovement, teacherOverallOrder, topOverallPlaces } from "@/lib/scoring";
-import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
+import { NonDataState, StudentPageHeading, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -160,11 +162,13 @@ function PersonalDashboard({ v }: { v: StudentView }) {
     return p.score == null ? "—" : String(p.score);
   };
   return (
+    <GuideProvider page="dashboard">
     <div className="page-open student-play space-y-6">
       <StudentWelcome v={v} />
       <div className="flex justify-end">
         <HowToUse page="dashboard" />
       </div>
+      <StudentPageHeading title="My dashboard" subtitle={`${v.cls.name} ${v.cls.term}`} art={<ReportCardArt className="mb-6 h-20 w-28" />} />
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
         <div data-guide="report-card" className={cn("flex flex-col rounded-2xl border-l-4 border-primary bg-card px-5 py-6", play ? "report-glow" : "report-glow-still")}>
           <div className="flex items-start gap-4">
@@ -178,6 +182,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           <div className="mt-3 sm:hidden">
             <ReportCardArt className="h-20 w-16" />
           </div>
+          <GuideNote target="report-card" />
           <dl data-guide="report-parts" className="mt-3 grid grid-cols-3 gap-3 border-t pt-3">
             {([
               ["A1", v.websams.a1, true],
@@ -194,6 +199,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
               );
             })}
           </dl>
+          <GuideNote target="report-parts" />
           <PassLine name={v.me.name} a1={v.websams.a1} a2={v.websams.a2} a3={v.websams.a3} />
           <HonorCounts sq={v.card.sq} cq={v.card.cq} hwA={v.card.hwA} />
         </div>
@@ -201,6 +207,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           <h2 className="font-semibold">Overall ranking</h2>
           <p className="mt-3 font-serif text-5xl font-semibold leading-none text-primary">{v.card.rank == null ? "—" : <span className={play ? "rank-rise" : undefined}>{placeWord(v.card.rank)}</span>}</p>
           <p className="mt-2 text-sm text-muted-foreground">{v.card.rank == null ? "Not available" : "From the report card mark, out of 200."}</p>
+          <GuideNote target="overall-ranking" />
           {topOverallPlaces(v.overallBoard).length > 0 && (
             <ol data-guide="ranking-list" className="mt-4 border-t">
               {topOverallPlaces(v.overallBoard).map((row, index) => (
@@ -212,6 +219,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
               ))}
             </ol>
           )}
+          <GuideNote target="ranking-list" />
         </div>
       </section>
       <div data-guide="term-chart">
@@ -224,6 +232,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           <ScoreTimeline draw={play} points={shown.map((p) => ({ id: p.id, label: chartLabel(p.title), mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
         )}
       </Section>
+      <GuideNote target="term-chart" />
       </div>
       <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and your ranking stay for the whole term." />
       <div data-guide="marks-table">
@@ -247,8 +256,10 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           </div>
         )}
       </Section>
+      <GuideNote target="marks-table" />
       </div>
     </div>
+    </GuideProvider>
   );
 }
 

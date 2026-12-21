@@ -3,12 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useView } from "@/lib/app-state";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, RankBadge, Section, fmt, tableCls } from "@/components/portal";
-import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
+import { NonDataState, StudentPageHeading, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { paperGroup, visiblePapers } from "@/lib/paper-filter";
 import { KIND_LABEL, type Kind } from "@/lib/scoring";
 import { PortraitMark, boardPortrait, useListedPortraits, useOwnPortrait } from "@/components/student-portrait";
 import { HonorsArt, HonorsEmptyArt } from "@/components/page-art";
+import { GuideNote } from "@/components/guide-note";
 import { HowToUse } from "@/components/how-to-use";
+import { GuideProvider, useGuide } from "@/lib/guide-state";
 import { CountNumber } from "@/components/count-mark";
 import { pageMotionAllowed } from "@/lib/visit-motion";
 import { cn } from "@/lib/utils";
@@ -46,6 +48,7 @@ function Board({ rows, note, portraitFor, illustrated, play = false }: { rows: {
         </ol>
       )}
     </Section>
+    <GuideNote target="leaderboard" />
     </div>
   );
 }
@@ -174,11 +177,20 @@ function TeacherHonors({ v }: { v: TeacherView }) {
 }
 
 function StudentHonors({ v }: { v: StudentView }) {
+  return (
+    <GuideProvider page="honors">
+      <StudentHonorsBody v={v} />
+    </GuideProvider>
+  );
+}
+
+function StudentHonorsBody({ v }: { v: StudentView }) {
   const portrait = useOwnPortrait();
   const portraits = useListedPortraits(v.cls.id);
   const [play] = useState(() => pageMotionAllowed());
   const [selected, setSelected] = useState<string[]>([]);
   const [mine, setMine] = useState(false);
+  const guide = useGuide();
   const papers = useRef<HTMLDivElement>(null);
   const listed = v.papers.filter((p) => p.kind !== "HW");
   const shown = new Set(visiblePapers(listed.map((p) => ({ ...p, group: paperGroup(p.kind) })), selected).map((p) => p.id));
@@ -201,26 +213,24 @@ function StudentHonors({ v }: { v: StudentView }) {
       <div className="flex justify-end">
         <HowToUse page="honors" />
       </div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The quizzes leaderboard, then the top three on each quiz.`} />
-        </div>
-        <HonorsArt className="mb-6" />
-      </div>
+      <StudentPageHeading title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The quizzes leaderboard, then the top three on each quiz.`} art={<HonorsArt className="mb-6" />} />
       <Board illustrated play={play} rows={v.board} portraitFor={(row) => boardPortrait({ portraits: portraits.data, studentNumber: row.studentNumber, isMe: !!row.isMe, mine: portrait.data })} />
       <div data-guide="your-top-three">
       <PaperFilter selected={selected} onSelected={setSelected} hint={mine ? "Showing the quizzes where you placed." : "The quizzes leaderboard stays for the whole term."} trailing={{ label: "Your top three", pressed: mine, onClick: () => setMine((on) => !on) }} />
+      <GuideNote target="your-top-three" />
       </div>
       <div ref={papers} data-guide="quiz-cards">
         <Section title={mine ? "Your top three" : "Quizzes"} note="The top three names. Scores of other students are not shown.">
           {quizzes.length === 0 ? <Empty art={<HonorsEmptyArt />}>{mine && placed.length === 0 ? "You have no top-three place yet." : listed.some((p) => p.kind === "SQ" || p.kind === "CQ") ? "No quizzes match this choice." : "No quizzes yet."}</Empty> : <QuizCards glowFirst quizzes={quizzes} portraitFor={(place) => boardPortrait({ portraits: portraits.data, studentNumber: place.studentNumber, isMe: !!place.isMe, mine: portrait.data })} />}
         </Section>
+        <GuideNote target="quiz-cards" />
       </div>
-      {!mine && (
+      {(!mine || guide?.open) && (
         <div data-guide="exam-papers">
         <Section title="Exam papers" note="Class figures only. Individual scores stay on your dashboard.">
           {listed.some((p) => EXAM.includes(p.kind)) && exams.length === 0 ? <Empty>No exam papers match this choice.</Empty> : <StatsTable rows={exams} />}
         </Section>
+        <GuideNote target="exam-papers" />
         </div>
       )}
     </div>

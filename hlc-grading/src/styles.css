@@ -222,12 +222,9 @@
   border-radius: 1rem;
 }
 
-.guide-highlight {
-  position: relative;
-  z-index: 40;
+.guide-open [data-guide] {
   outline: 3px solid var(--primary);
   outline-offset: 4px;
-  box-shadow: 0 0 0 8px color-mix(in oklch, var(--primary) 22%, transparent);
   border-radius: 0.75rem;
 }
 

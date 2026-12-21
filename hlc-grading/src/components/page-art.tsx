@@ -82,6 +82,18 @@ export function HonorsEmptyArt({ className }: ArtProps) {
   );
 }
 
+/** Quiz paper and a tick for the Quizzes page title row. */
+export function QuizzesArt({ className }: ArtProps) {
+  return (
+    <svg viewBox="0 0 140 96" className={cn("h-20 w-28 shrink-0", className)} aria-hidden="true">
+      <rect x="18" y="10" width="72" height="76" rx="8" fill={paper} stroke={teal} strokeWidth="2" />
+      <path d="M32 32h44M32 46h44M32 60h28" fill="none" stroke={teal} strokeWidth="3" strokeLinecap="round" opacity="0.4" />
+      <circle cx="104" cy="62" r="22" fill={teal} />
+      <path d="M94 62l7 7 14-16" fill="none" stroke={cream} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** Empty correction page for the Quizzes upload tab. */
 export function CorrectionEmptyArt({ className }: ArtProps) {
   return (

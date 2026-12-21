@@ -2,7 +2,7 @@ export type GuidePage = "dashboard" | "honors" | "quizzes";
 
 export type GuideStep = { title: string; line: string; target: string };
 
-/** One control at a time. The facts match the student tutorial for each page. */
+/** Facts match the student tutorial. How to use shows each note on the box it explains. */
 export const PAGE_GUIDE: Record<GuidePage, { heading: string; steps: GuideStep[] }> = {
   dashboard: {
     heading: "How to use My dashboard",
