@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { portalRoleFromUser } from "@/lib/scoring";
 import { markUnknownAccount } from "@/lib/unknown-account";
 import { AppStateProvider, useAppState } from "@/lib/app-state";
-import { getRoster, listClasses } from "@/lib/grading.functions";
+import { getRoster, listClasses, recordStudentVisit } from "@/lib/grading.functions";
 import { PortraitSetup, useOwnPortrait } from "@/components/student-portrait";
 import { studentMustSetPortrait } from "@/lib/portrait-gate";
 import { Button } from "@/components/ui/button";
@@ -68,9 +68,14 @@ function Shell() {
   const portrait = useOwnPortrait();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const teacherOnlyPath = path === "/entry" || path.startsWith("/classes/");
+  const visitFn = useServerFn(recordStudentVisit);
   useEffect(() => {
     if (role !== "teacher" && teacherOnlyPath) navigate({ to: "/dashboard", replace: true });
   }, [role, teacherOnlyPath, navigate]);
+  useEffect(() => {
+    if (role !== "student") return;
+    void visitFn().catch(() => undefined);
+  }, [role, path, visitFn]);
 
   const links = role === "teacher"
     ? [

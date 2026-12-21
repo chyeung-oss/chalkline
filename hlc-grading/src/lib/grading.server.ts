@@ -10,7 +10,7 @@ type Client = SupabaseClient<Database>;
 export async function loadClass(db: Client, classId: string) {
   const [c, st, as] = await Promise.all([
     db.from("classes").select("id,name,term,paper2").eq("id", classId).maybeSingle(),
-    db.from("students").select("id,student_number,class_label,class_number,name,practice").eq("class_id", classId).order("class_number"),
+    db.from("students").select("id,student_number,class_label,class_number,name,practice,last_seen_at").eq("class_id", classId).order("class_number"),
     db.from("assessments").select("id,kind,title,total,position,given_on,correction_due").eq("class_id", classId).order("given_on", { ascending: true, nullsFirst: false }).order("position"),
   ]);
   if (c.error || st.error || as.error) throw new Error("Could not load class data");
@@ -25,6 +25,7 @@ export async function loadClass(db: Client, classId: string) {
     class_number: s.class_number ?? 0,
     name: s.name,
     practice: s.practice,
+    last_seen_at: s.last_seen_at,
   }));
   const ids = assessments.map((a) => a.id);
   const scores: Score[] = [];
@@ -104,7 +105,7 @@ export function buildTeacherView(d: Loaded) {
       return { studentId: s.id, name: s.name, hwA: homeworkACount(assessments, s.id, map, s.practice), sq: b?.sq ?? 0, cq: b?.cq ?? 0 };
     }),
     absence: students.map((s) => ({
-      studentId: s.id, name: s.name, classLabel: s.class_label, classNumber: s.class_number, ...quizAbsence(assessments, s.id, map),
+      studentId: s.id, name: s.name, classLabel: s.class_label, classNumber: s.class_number, lastSeenAt: s.last_seen_at ?? null, ...quizAbsence(assessments, s.id, map),
       continuous: continuousStanding(s.id, assessments, map),
     })),
     requiz: requizItems(assessments, students, map).map((r) => {

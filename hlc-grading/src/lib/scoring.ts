@@ -24,7 +24,7 @@ export const GRADE_VALUE: Record<Grade, number> = {
 export const CA_WEIGHTS = { HW: 30, SQ: 20, CQ: 30, MOCK: 10, DAILY: 10 } as const;
 
 export interface Assessment { id: string; kind: Kind; title: string; total: number | null; position: number; givenOn?: string | null; correctionDue?: string | null }
-export interface Student { id: string; student_number: string; class_label: string; class_number: number; name: string; practice?: boolean }
+export interface Student { id: string; student_number: string; class_label: string; class_number: number; name: string; practice?: boolean; last_seen_at?: string | null }
 
 function countedStudents(students: Student[]) {
   return students.filter((student) => !student.practice);

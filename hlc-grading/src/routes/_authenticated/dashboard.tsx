@@ -25,6 +25,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { pageMotionAllowed } from "@/lib/visit-motion";
 import { paperScoreEffect } from "@/lib/paper-effect";
+import { lastOnlineText } from "@/lib/last-online";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -45,20 +46,23 @@ function DashboardPage() {
 function TeacherDashboard({ v }: { v: TeacherView }) {
   const quizzes = v.absence.some((row) => row.absent + row.sat > 0) || v.sq.length + v.cq.length > 0;
   const overall = teacherOverallOrder(v.students, v.websams);
+  const lastSeen = new Map(v.students.map((student) => [student.id, student.last_seen_at ?? null]));
   return (
     <div className="page-open space-y-6">
       <PageHeader title="Dashboard" subtitle={`${v.cls.name} ${v.cls.term}. The report-card ranking, lowest first, then absence and the continuous mark. Choose a student above to open that student's own dashboard.`} />
-      <Section title="Overall ranking" note="Every real student, lowest overall first. A1, A2, A3, and Overall are each out of 200. Select one of those columns to copy only its values.">
+      <Section title="Overall ranking" note="Every real student, lowest overall first. Last online is Hong Kong time. A1, A2, A3, and Overall are each out of 200. Select one of those columns to copy only its values.">
         {overall.length === 0 ? <Empty>No students yet.</Empty> : (
           <div className="overflow-x-auto">
-            <div className="flex min-w-[52rem] items-start gap-4">
-              <div className="grid min-w-0 flex-1 grid-cols-[minmax(8rem,1.4fr)_5rem_6.5rem] gap-x-3">
+            <div className="flex min-w-[64rem] items-start gap-4">
+              <div className="grid min-w-0 flex-1 grid-cols-[minmax(8rem,1.4fr)_minmax(12rem,1.2fr)_5rem_6.5rem] gap-x-3">
                 <div className="select-none border-b py-2 text-sm text-muted-foreground">Name</div>
+                <div className="select-none border-b py-2 text-sm text-muted-foreground">Last online</div>
                 <div className="select-none border-b py-2 text-sm text-muted-foreground">Class</div>
                 <div className="select-none border-b py-2 text-right text-sm text-muted-foreground">Class number</div>
                 {overall.map((row) => (
-                  <div key={row.studentId} className="col-span-3 grid grid-cols-subgrid">
+                  <div key={row.studentId} className="col-span-4 grid grid-cols-subgrid">
                     <div className="select-none border-b py-2 font-medium">{row.name}</div>
+                    <div className="select-none border-b py-2 text-sm text-muted-foreground">{lastOnlineText(lastSeen.get(row.studentId))}</div>
                     <div className="select-none border-b py-2">{row.classLabel}</div>
                     <div className="select-none border-b py-2 text-right tabular-nums">{row.classNumber}</div>
                   </div>
@@ -102,7 +106,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
         )}
       </Section>
       <CorrectionPhotos photos={v.correctionPhotos} />
-      <Section title="Absence and continuous mark" note="A paper not entered yet is not an absence. Under half the continuous-assessment marks, the absence is red and the continuous mark is Absent.">
+      <Section title="Absence and continuous mark" note="A paper not entered yet is not an absence. Under half the continuous-assessment marks, the absence is red and the continuous mark is Absent. Last online is Hong Kong time.">
         {v.absence.length === 0 ? <Empty>No students yet.</Empty> : !quizzes && v.absence.every((row) => row.continuous.counted === 0) ? <Empty>No continuous assessment yet.</Empty> : (
           <div className="overflow-x-auto">
             <table className={tableCls}>
@@ -110,6 +114,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
                 <tr>
                   <th className="w-24">No.</th>
                   <th>Name</th>
+                  <th>Last online</th>
                   <th className="w-36 text-right">Quiz absence</th>
                   <th className="w-44 text-right">Continuous absence</th>
                   <th className="w-40 text-right">Continuous mark</th>
@@ -125,6 +130,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
                     <tr key={row.studentId}>
                       <td className="text-muted-foreground">{row.classLabel} {row.classNumber}</td>
                       <td className="font-medium">{row.name}</td>
+                      <td className="text-sm text-muted-foreground">{lastOnlineText(row.lastSeenAt)}</td>
                       <td className="text-right text-muted-foreground">{counted === 0 ? "—" : `${row.absent} of ${counted}`}</td>
                       <td className={cn("text-right font-medium", mark.underHalf ? "font-semibold text-red-700" : mark.absencePct != null && mark.absencePct > 0 && "text-warning")}>
                         {mark.absencePct == null ? "—" : <><span className={mark.underHalf ? "rounded bg-red-50 px-1.5 py-0.5" : ""}>{fmt(mark.absencePct)}%</span><span className={cn("mt-0.5 block text-xs font-normal", mark.underHalf ? "text-red-700" : "text-muted-foreground")}>{countLabel(missed)} of {countLabel(mark.counted)} missed</span></>}

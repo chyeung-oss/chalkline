@@ -49,9 +49,9 @@ export type Database = {
         Relationships: [];
       };
       students: {
-        Row: { class_id: string; class_label: string | null; class_number: number | null; id: string; name: string; practice: boolean; student_number: string };
-        Insert: { class_id: string; class_label?: string | null; class_number?: number | null; id?: string; name: string; practice?: boolean; student_number: string };
-        Update: { class_id?: string; class_label?: string | null; class_number?: number | null; id?: string; name?: string; practice?: boolean; student_number?: string };
+        Row: { class_id: string; class_label: string | null; class_number: number | null; id: string; last_seen_at: string | null; name: string; practice: boolean; student_number: string };
+        Insert: { class_id: string; class_label?: string | null; class_number?: number | null; id?: string; last_seen_at?: string | null; name: string; practice?: boolean; student_number: string };
+        Update: { class_id?: string; class_label?: string | null; class_number?: number | null; id?: string; last_seen_at?: string | null; name?: string; practice?: boolean; student_number?: string };
         Relationships: [{ foreignKeyName: "students_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] }];
       };
     };
@@ -59,6 +59,7 @@ export type Database = {
     Functions: {
       quiz_highlights: { Args: { p_class_id: string }; Returns: Json };
       paper_stats: { Args: { p_class_id: string }; Returns: Json };
+      touch_last_seen: { Args: Record<PropertyKey, never>; Returns: string | null };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

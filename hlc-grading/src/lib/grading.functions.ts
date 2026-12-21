@@ -649,6 +649,16 @@ export const setCorrectionExcuses = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+/** Record that the signed-in student is using the site. A teacher call does nothing. */
+export const recordStudentVisit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    if (who(context).role !== "student") return { ok: false as const };
+    const touched = await context.supabase.rpc("touch_last_seen");
+    if (touched.error) throw new Error("Could not record that visit");
+    return { ok: true as const };
+  });
+
 /** Teacher: whole-class view (or a student preview). Student: own marks plus top-3 names. */
 export const getView = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
