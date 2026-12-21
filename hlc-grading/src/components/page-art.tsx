@@ -94,6 +94,61 @@ export function CorrectionEmptyArt({ className }: ArtProps) {
   );
 }
 
+/** Short quiz sheet with a pencil. No marks are drawn on it. */
+export function SectionQuizArt({ className }: ArtProps) {
+  return (
+    <svg viewBox="0 0 72 72" className={cn("h-16 w-16 shrink-0", className)} aria-hidden="true">
+      <circle cx="36" cy="36" r="33" fill={wash} />
+      <rect x="10" y="8" width="38" height="52" rx="6" fill={paper} stroke={teal} strokeWidth="2.4" />
+      <circle cx="22" cy="24" r="2.6" fill={teal} />
+      <circle cx="36" cy="24" r="2.6" fill={teal} />
+      <path d="M22 32c3.2 4 10.8 4 14 0" fill="none" stroke={teal} strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M18 42h22M18 50h16" fill="none" stroke={teal} strokeWidth="2.6" strokeLinecap="round" opacity="0.4" />
+      <g transform="rotate(32 54 38)">
+        <rect x="49" y="12" width="10" height="34" rx="2.4" fill={teal} />
+        <rect x="49" y="12" width="10" height="7" rx="2" fill={wash} />
+        <path d="M49 46h10l-5 10z" fill={cream} stroke={teal} strokeWidth="1.6" strokeLinejoin="round" />
+        <path d="M51.5 52h5l-2.5 5z" fill={teal} />
+      </g>
+    </svg>
+  );
+}
+
+/** Thick chapter book with a hanging ribbon. No marks are drawn on it. */
+export function ChapterQuizArt({ className }: ArtProps) {
+  return (
+    <svg viewBox="0 0 72 72" className={cn("h-16 w-16 shrink-0", className)} aria-hidden="true">
+      <circle cx="36" cy="36" r="33" fill={wash} />
+      <rect x="12" y="10" width="14" height="52" rx="3" fill={teal} />
+      <rect x="22" y="10" width="38" height="52" rx="4" fill={paper} stroke={teal} strokeWidth="2.4" />
+      <path d="M48 10v22l-6-5-6 5V10" fill={teal} />
+      <circle cx="34" cy="36" r="2.6" fill={teal} />
+      <circle cx="46" cy="36" r="2.6" fill={teal} />
+      <path d="M34 44c2.8 3.4 9.2 3.4 12 0" fill="none" stroke={teal} strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Open homework notebook and a pencil. No letters or marks are drawn on it. */
+export function HomeworkArt({ className }: ArtProps) {
+  return (
+    <svg viewBox="0 0 72 72" className={cn("h-16 w-16 shrink-0", className)} aria-hidden="true">
+      <circle cx="36" cy="36" r="33" fill={wash} />
+      <path d="M8 18c10-6 18-6 28 0v40c-10-6-18-6-28 0z" fill={paper} stroke={teal} strokeWidth="2.4" strokeLinejoin="round" />
+      <path d="M64 18c-10-6-18-6-28 0v40c10-6 18-6 28 0z" fill={paper} stroke={teal} strokeWidth="2.4" strokeLinejoin="round" />
+      <path d="M36 18v40" fill="none" stroke={teal} strokeWidth="2" />
+      <path d="M14 30h14M14 38h14M14 46h10" fill="none" stroke={teal} strokeWidth="2.2" strokeLinecap="round" opacity="0.4" />
+      <path d="M44 30h14M44 38h14M44 46h10" fill="none" stroke={teal} strokeWidth="2.2" strokeLinecap="round" opacity="0.4" />
+      <g transform="rotate(-38 52 48)">
+        <rect x="48" y="28" width="9" height="28" rx="2" fill={teal} />
+        <rect x="48" y="28" width="9" height="6" rx="1.6" fill={wash} />
+        <path d="M48 56h9l-4.5 9z" fill={cream} stroke={teal} strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M50.2 61.5h4.6l-2.3 4.5z" fill={teal} />
+      </g>
+    </svg>
+  );
+}
+
 /** Empty re-quiz list. */
 export function RequizEmptyArt({ className }: ArtProps) {
   return (

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CountMark } from "@/components/count-mark";
 import { HowToUse } from "@/components/how-to-use";
+import { HonorCounts } from "@/components/honor-counts";
 import { ReportCardArt } from "@/components/page-art";
 import { PassLine } from "@/components/pass-line";
 import { PortraitMark, boardPortrait, useListedPortraits, useOwnPortrait } from "@/components/student-portrait";
@@ -165,7 +166,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
         <HowToUse page="dashboard" />
       </div>
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
-        <div data-guide="report-card" className={cn("rounded-2xl border-l-4 border-primary bg-card px-5 py-6", play ? "report-glow" : "report-glow-still")}>
+        <div data-guide="report-card" className={cn("flex flex-col rounded-2xl border-l-4 border-primary bg-card px-5 py-6", play ? "report-glow" : "report-glow-still")}>
           <div className="flex items-start gap-4">
             <div className="min-w-0 flex-1">
               <p className="text-sm text-muted-foreground">The mark that will appear on the report card</p>
@@ -194,6 +195,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
             })}
           </dl>
           <PassLine name={v.me.name} a1={v.websams.a1} a2={v.websams.a2} a3={v.websams.a3} />
+          <HonorCounts sq={v.card.sq} cq={v.card.cq} hwA={v.card.hwA} />
         </div>
         <div data-guide="overall-ranking" className="rounded-2xl border bg-card p-5">
           <h2 className="font-semibold">Overall ranking</h2>
@@ -210,18 +212,6 @@ function PersonalDashboard({ v }: { v: StudentView }) {
               ))}
             </ol>
           )}
-          <dl className="mt-6 border-t">
-            {([
-              ["Top three, section quizzes", v.card.sq],
-              ["Top three, chapter quizzes", v.card.cq],
-              ["Homework A", v.card.hwA],
-            ] as const).map(([l, x]) => (
-              <div key={l} className="flex items-baseline justify-between gap-4 border-b py-3 last:border-b-0">
-                <dt className="text-base">{l}</dt>
-                <dd className="font-serif text-2xl font-semibold">{x}</dd>
-              </div>
-            ))}
-          </dl>
         </div>
       </section>
       <div data-guide="term-chart">
