@@ -3,6 +3,20 @@ import { decodeCorrectionImage } from "./correction";
 
 /** Working size of a profile picture. The stored picture is the cartoon returned for the upload, not this crop. */
 export const PORTRAIT_EDGE = 1080;
+/** Leaderboard and quiz-card pictures are this many pixels on each side. */
+export const PORTRAIT_THUMB_EDGE = 32;
+
+export function portraitFilePath(studentNumber: string): string {
+  return `${studentNumber.trim().toLowerCase()}/portrait.jpg`;
+}
+
+export function portraitThumbPath(studentNumber: string): string {
+  return `${studentNumber.trim().toLowerCase()}/portrait-32.jpg`;
+}
+
+export function portraitThumbCacheKey(studentNumber: string, updatedAt: string): string {
+  return `hlc-portrait-thumb:${studentNumber.trim().toLowerCase()}:${updatedAt}`;
+}
 
 function clamp(value: number, max: number): number {
   return Math.min(max, Math.max(0, value));
@@ -52,15 +66,42 @@ export function fitPortrait(pixels: Uint8Array, width: number, height: number): 
   return out;
 }
 
-function jpegBytes(data: Uint8Array, quality: number): Uint8Array {
-  const encoded = encodeJpeg({ data, width: PORTRAIT_EDGE, height: PORTRAIT_EDGE }, quality);
+function jpegBytes(data: Uint8Array, width: number, height: number, quality: number): Uint8Array {
+  const encoded = encodeJpeg({ data, width, height }, quality);
   return encoded.data instanceof Uint8Array ? encoded.data : new Uint8Array(encoded.data);
+}
+
+function fitSquare(pixels: Uint8Array, width: number, height: number, edge: number): Uint8Array {
+  const side = Math.min(width, height);
+  const originX = (width - side) / 2;
+  const originY = (height - side) / 2;
+  const out = new Uint8Array(edge * edge * 4);
+  for (let y = 0; y < edge; y++) {
+    const sy = originY + ((y + 0.5) * side) / edge - 0.5;
+    for (let x = 0; x < edge; x++) {
+      const sx = originX + ((x + 0.5) * side) / edge - 0.5;
+      const [red, green, blue] = sample(pixels, width, height, sx, sy);
+      const index = (y * edge + x) * 4;
+      out[index] = red;
+      out[index + 1] = green;
+      out[index + 2] = blue;
+      out[index + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/** A 32px JPEG for the small board pictures. The full portrait stays private. */
+export function portraitThumbJpeg(bytes: Uint8Array): Uint8Array | null {
+  const image = decodeCorrectionImage(bytes);
+  if (!image || image.width < 8 || image.height < 8) return null;
+  return jpegBytes(fitSquare(image.data, image.width, image.height, PORTRAIT_THUMB_EDGE), PORTRAIT_THUMB_EDGE, PORTRAIT_THUMB_EDGE, 80);
 }
 
 export function fitPortraitJpeg(bytes: Uint8Array): Uint8Array | null {
   const image = decodeCorrectionImage(bytes);
   if (!image || image.width < 8 || image.height < 8) return null;
-  return jpegBytes(fitPortrait(image.data, image.width, image.height), 90);
+  return jpegBytes(fitPortrait(image.data, image.width, image.height), PORTRAIT_EDGE, PORTRAIT_EDGE, 90);
 }
 
 /** Prompt for the Pollinations edit. The uploaded photo is the image input. */

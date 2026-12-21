@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { getListedPortraits, getPortrait, savePortrait } from "@/lib/grading.functions";
+import { getListedPortraitIndex, getListedPortraitThumb, getPortrait, savePortrait } from "@/lib/grading.functions";
+import { readPortraitThumbCache, writePortraitThumbCache } from "@/lib/portrait-cache";
 import { Button } from "@/components/ui/button";
 import { CameraSetupArt } from "@/components/page-art";
 
@@ -14,8 +15,24 @@ export function useOwnPortrait() {
 }
 
 export function useListedPortraits(classId: string) {
-  const getFn = useServerFn(getListedPortraits);
-  return useQuery({ queryKey: ["listed-portraits", classId], queryFn: () => getFn({ data: { classId } }), ...freshPortrait });
+  const indexFn = useServerFn(getListedPortraitIndex);
+  const thumbFn = useServerFn(getListedPortraitThumb);
+  return useQuery({
+    queryKey: ["listed-portraits", classId],
+    queryFn: async () => {
+      const index = await indexFn({ data: { classId } });
+      const images = await Promise.all(index.map(async (row) => {
+        const cached = await readPortraitThumbCache(row.studentNumber, row.updatedAt);
+        if (cached) return { studentNumber: row.studentNumber, image: cached, updatedAt: row.updatedAt };
+        const thumb = await thumbFn({ data: { classId, studentNumber: row.studentNumber, updatedAt: row.updatedAt } });
+        if (!thumb) return null;
+        await writePortraitThumbCache(thumb.studentNumber, thumb.updatedAt, thumb.image);
+        return thumb;
+      }));
+      return images.filter((row): row is { studentNumber: string; image: string; updatedAt: string } => row != null);
+    },
+    staleTime: 60_000,
+  });
 }
 
 export function portraitSrc(image: string | null | undefined): string | null {
@@ -51,7 +68,7 @@ export function boardPortrait(input: {
 /** 32px, smaller than the 128px picture beside Welcome back. */
 export function PortraitMark({ src, version }: { src: string | null; version?: string }) {
   if (!src) return null;
-  return <img key={version ?? src} src={src} alt="" className="size-8 shrink-0 rounded-sm object-cover" />;
+  return <img key={version ?? src} src={src} alt="" loading="lazy" className="size-8 shrink-0 rounded-sm object-cover" />;
 }
 
 const GUIDE = ["Face the camera", "Face inside the frame", "Good light", "Hold still"] as const;

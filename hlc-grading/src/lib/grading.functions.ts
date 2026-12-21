@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, listedPortraitNumbers, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
-import { pollinationsPortrait } from "./portrait";
+import { pollinationsPortrait, portraitFilePath, portraitThumbJpeg, portraitThumbPath } from "./portrait";
 import { GRADES, KINDS, compareClassRoster, computeWebsams, enteredMark, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
@@ -84,30 +84,39 @@ export const getPortrait = createServerFn({ method: "POST" })
     return { image: Buffer.from(bytes).toString("base64"), status: "ready" as const, updatedAt: row.data.updated_at };
   });
 
-/** Portraits for the overall top 10, the honors top 3, and the names on each quiz card. The caller cannot name other students. */
-export const getListedPortraits = createServerFn({ method: "POST" })
+async function listedPortraitRows(context: { supabase: Parameters<typeof loadClass>[0]; role: string }, classId: string) {
+  if (context.role !== "teacher" && context.role !== "student") return [];
+  const highlights = await context.supabase.rpc("quiz_highlights", { p_class_id: classId });
+  if (highlights.error || highlights.data == null) return [];
+  const wanted = listedPortraitNumbers(parseHighlight(highlights.data));
+  if (!wanted.length) return [];
+  const variants = [...new Set(wanted.flatMap((number) => [number, number.toLowerCase(), number.toUpperCase()]))];
+  const rows = await context.supabase.from("portraits").select("student_number,status,updated_at").in("student_number", variants);
+  if (rows.error || !rows.data) return [];
+  return rows.data.filter((row) => row.status === "ready" && wanted.some((number) => number.toLowerCase() === row.student_number.toLowerCase()));
+}
+
+/** Names and update times for the small board pictures. No image bytes. */
+export const getListedPortraitIndex = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ classId: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
-    const id = who(context);
-    if (id.role !== "teacher" && id.role !== "student") return [];
-    const highlights = await context.supabase.rpc("quiz_highlights", { p_class_id: data.classId });
-    if (highlights.error || highlights.data == null) return [];
-    const wanted = listedPortraitNumbers(parseHighlight(highlights.data));
-    if (!wanted.length) return [];
-    const variants = [...new Set(wanted.flatMap((number) => [number, number.toLowerCase(), number.toUpperCase()]))];
-    const rows = await context.supabase.from("portraits").select("student_number,storage_path,status,updated_at").in("student_number", variants);
-    if (rows.error || !rows.data) return [];
-    const images: { studentNumber: string; image: string; updatedAt: string }[] = [];
-    for (const row of rows.data) {
-      if (row.status !== "ready") continue;
-      if (!wanted.some((number) => number.toLowerCase() === row.student_number.toLowerCase())) continue;
-      const file = await context.supabase.storage.from("portraits").download(row.storage_path, { cacheNonce: row.updated_at }, { cache: "no-store" });
-      if (file.error || !file.data) continue;
-      const bytes = new Uint8Array(await file.data.arrayBuffer());
-      images.push({ studentNumber: row.student_number, image: Buffer.from(bytes).toString("base64"), updatedAt: row.updated_at });
-    }
-    return images;
+    const rows = await listedPortraitRows({ supabase: context.supabase, role: who(context).role }, data.classId);
+    return rows.map((row) => ({ studentNumber: row.student_number, updatedAt: row.updated_at }));
+  });
+
+/** One 32px portrait. The full private file is not sent for a board picture. */
+export const getListedPortraitThumb = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ classId: z.string().uuid(), studentNumber: z.string().min(1).max(40), updatedAt: z.string().min(1).max(40) }).parse(d))
+  .handler(async ({ context, data }) => {
+    const rows = await listedPortraitRows({ supabase: context.supabase, role: who(context).role }, data.classId);
+    const row = rows.find((item) => item.student_number.toLowerCase() === data.studentNumber.toLowerCase() && item.updated_at === data.updatedAt);
+    if (!row) return null;
+    const file = await context.supabase.storage.from("portraits").download(portraitThumbPath(row.student_number), { cacheNonce: row.updated_at });
+    if (file.error || !file.data) return null;
+    const bytes = new Uint8Array(await file.data.arrayBuffer());
+    return { studentNumber: row.student_number, image: Buffer.from(bytes).toString("base64"), updatedAt: row.updated_at };
   });
 
 export const savePortrait = createServerFn({ method: "POST" })
@@ -120,10 +129,14 @@ export const savePortrait = createServerFn({ method: "POST" })
     const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
     const png = bytes[0] === 0x89 && bytes[1] === 0x50;
     if (!jpeg && !png) throw new Error("Upload a JPEG or PNG photo.");
-    const path = `${id.studentNumber}/portrait.jpg`;
+    const path = portraitFilePath(id.studentNumber);
     const cartoon = await pollinationsPortrait(new Uint8Array(bytes), jpeg ? "image/jpeg" : "image/png");
+    const thumb = portraitThumbJpeg(cartoon);
+    if (!thumb) throw new Error("Could not store your picture.");
     const stored = await context.supabase.storage.from("portraits").upload(path, cartoon, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
     if (stored.error) throw new Error("Could not store your picture.");
+    const storedThumb = await context.supabase.storage.from("portraits").upload(portraitThumbPath(id.studentNumber), thumb, { upsert: true, contentType: "image/jpeg", cacheControl: "3600" });
+    if (storedThumb.error) throw new Error("Could not store your picture.");
     const updatedAt = new Date().toISOString();
     const saved = await context.supabase.from("portraits").upsert({
       student_number: id.studentNumber,
