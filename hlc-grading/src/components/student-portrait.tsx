@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { generatePortrait, getListedPortraitIndex, getListedPortraitThumb, getPortrait, savePortrait } from "@/lib/grading.functions";
+import { getListedPortraitIndex, getListedPortraitThumb, getPortrait } from "@/lib/grading.functions";
 import { readPortraitThumbCache, writePortraitThumbCache } from "@/lib/portrait-cache";
-import { PORTRAIT_STEP_TIMEOUT_MS, portraitStepPercent, withPortraitTimeout, type PortraitStepId } from "@/lib/portrait-progress";
 import { Button } from "@/components/ui/button";
-import { CameraSetupArt } from "@/components/page-art";
 
 const freshPortrait = { staleTime: 0, refetchOnMount: "always" as const };
 
@@ -190,101 +188,26 @@ export function PortraitCamera({ onClose, onCapture }: { onClose: () => void; on
   );
 }
 
-const SETUP_LINES = ["Face the camera", "Face inside the frame", "Good light", "Hold still"] as const;
-
-/** Shown after sign-in when the student has no picture yet. The rest of the site stays closed. */
-export function PortraitSetup() {
-  return (
-    <section className="mx-auto max-w-lg space-y-4">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <div className="min-w-0 flex-1 space-y-4">
-          <h1 className="font-serif text-3xl font-semibold">Set your profile picture</h1>
-          <p className="text-base">The camera is the only way to take it. There is no file upload.</p>
-          <ul className="space-y-1 text-base">
-            {SETUP_LINES.map((line) => <li key={line}>{line}</li>)}
-          </ul>
-        </div>
-        <CameraSetupArt />
-      </div>
-      <div className="flex justify-center">
-        <StudentPortrait />
-      </div>
-    </section>
-  );
-}
-
-/** The signed-in student's picture, on the welcome row. A tap opens the camera. */
+/** The signed-in student's picture, on the welcome row. Icon making is paused. */
 export function StudentPortrait() {
-  const queryClient = useQueryClient();
   const portrait = useOwnPortrait();
-  const generateFn = useServerFn(generatePortrait);
-  const saveFn = useServerFn(savePortrait);
-  const [camera, setCamera] = useState(false);
-  const [step, setStep] = useState<PortraitStepId | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const busy = step != null && step !== "saved" && failed == null;
-  const src = busy ? null : portraitSrc(portrait.data?.image);
-  const percent = step ? portraitStepPercent(step) : null;
-
-  async function runSave(image: string) {
-    setFailed(null);
-    setStep("photo-ready");
-    const previous = queryClient.getQueryData(["portrait"]);
-    queryClient.setQueryData(["portrait"], { image: null, status: "pending" as const });
-    try {
-      setStep("sending");
-      const generating = generateFn({ data: { image } });
-      setStep("generating");
-      await withPortraitTimeout(generating, PORTRAIT_STEP_TIMEOUT_MS.generating);
-      setStep("saving");
-      const result = await withPortraitTimeout(saveFn(), PORTRAIT_STEP_TIMEOUT_MS.saving);
-      setStep("saved");
-      queryClient.setQueryData(["portrait"], { image: result.image, status: "ready" as const, updatedAt: result.updatedAt });
-      void queryClient.invalidateQueries({ queryKey: ["listed-portraits"] });
-      setStep(null);
-    } catch (error) {
-      queryClient.setQueryData(["portrait"], previous);
-      const message = error instanceof Error ? error.message : "Could not save your picture.";
-      setFailed(message);
-      setStep(null);
-      toast.error(message);
-    }
-  }
-
+  const src = portraitSrc(portrait.data?.image);
   return (
-    <div className="flex max-w-40 flex-col items-end gap-1">
-      <button
-        type="button"
-        data-guide="profile-photo"
-        className="relative inline-flex size-32 min-h-11 min-w-11 cursor-pointer items-center justify-center overflow-hidden rounded-md border bg-muted"
-        aria-label={busy ? "Verification in process." : src ? "Your profile picture" : "Take your profile picture"}
-        disabled={busy}
-        onClick={() => {
-          setFailed(null);
-          setCamera(true);
-        }}
-      >
-        {busy ? (
-          <span className="px-3 text-center text-sm font-medium">Verification in process.</span>
-        ) : src ? (
-          <img src={src} alt="" className="size-full object-cover" />
-        ) : (
-          <span className="px-2 text-center text-sm text-muted-foreground">Photo</span>
-        )}
-      </button>
-      {busy && percent != null && percent < 100 ? (
-        <p className="text-right text-sm font-medium tabular-nums" aria-live="polite">{percent}%</p>
-      ) : null}
-      {failed ? <p className="text-right text-sm text-destructive" role="alert">{failed}</p> : null}
-      {camera ? (
-        <PortraitCamera
-          onClose={() => setCamera(false)}
-          onCapture={(image) => {
-            setCamera(false);
-            void runSave(image);
-          }}
-        />
-      ) : null}
+    <div data-guide="profile-photo" className="flex max-w-40 flex-col items-end gap-1">
+      {src ? (
+        <img src={src} alt="" className="size-32 rounded-md object-cover" />
+      ) : (
+        <span className="inline-flex flex-col items-center gap-0.5">
+          <span
+            className="default-icon inline-flex size-32 shrink-0 items-center justify-center rounded-md bg-neutral-300 text-lg font-semibold leading-none text-neutral-600 ring-2 ring-neutral-400"
+            aria-hidden="true"
+          >
+            HLC
+          </span>
+          <span className="text-center text-sm text-muted-foreground">No icon yet.</span>
+        </span>
+      )}
+      <p className="text-right text-sm text-muted-foreground">update in process</p>
     </div>
   );
 }

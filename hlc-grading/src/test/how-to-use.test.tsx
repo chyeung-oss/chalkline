@@ -67,5 +67,7 @@ describe("How to use", () => {
     expect(text).toContain("Not yet available");
     expect(text).toContain("You just need to get 50% for your exam to pass!");
     expect(text).toContain("You do not see Daily performance.");
+    expect(text).toContain("update in process");
+    expect(text).not.toContain("Tap it to open the camera.");
   });
 });
