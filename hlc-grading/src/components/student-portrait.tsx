@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { getListedPortraitIndex, getListedPortraitThumb, getPortrait } from "@/lib/grading.functions";
+import { getListedPortraitIndex, getListedPortraitThumb, getPortrait, savePortrait } from "@/lib/grading.functions";
 import { readPortraitThumbCache, writePortraitThumbCache } from "@/lib/portrait-cache";
 import { Button } from "@/components/ui/button";
 
@@ -188,26 +188,67 @@ export function PortraitCamera({ onClose, onCapture }: { onClose: () => void; on
   );
 }
 
-/** The signed-in student's picture, on the welcome row. Icon making is paused. */
+/** The signed-in student's picture, on the welcome row. A tap opens the camera only while no icon is saved. */
 export function StudentPortrait() {
+  const queryClient = useQueryClient();
   const portrait = useOwnPortrait();
+  const saveFn = useServerFn(savePortrait);
+  const [camera, setCamera] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const src = portraitSrc(portrait.data?.image);
+  const locked = !!src;
+
+  async function runSave(image: string) {
+    setFailed(null);
+    setSaving(true);
+    try {
+      const result = await saveFn({ data: { image } });
+      queryClient.setQueryData(["portrait"], { image: result.image, status: "ready" as const, updatedAt: result.updatedAt });
+      void queryClient.invalidateQueries({ queryKey: ["listed-portraits"] });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not save your picture.";
+      setFailed(message);
+      toast.error(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div data-guide="profile-photo" className="flex max-w-40 flex-col items-end gap-1">
-      {src ? (
+      {locked ? (
         <img src={src} alt="" className="size-32 rounded-md object-cover" />
       ) : (
-        <span className="inline-flex flex-col items-center gap-0.5">
+        <button
+          type="button"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer flex-col items-center gap-0.5"
+          aria-label="Take your profile picture"
+          disabled={saving || portrait.isPending}
+          onClick={() => {
+            setFailed(null);
+            setCamera(true);
+          }}
+        >
           <span
             className="default-icon inline-flex size-32 shrink-0 items-center justify-center rounded-md bg-neutral-300 text-lg font-semibold leading-none text-neutral-600 ring-2 ring-neutral-400"
             aria-hidden="true"
           >
             HLC
           </span>
-          <span className="text-center text-sm text-muted-foreground">No icon yet.</span>
-        </span>
+          <span className="text-center text-sm text-muted-foreground">{saving ? "Saving…" : "No icon yet."}</span>
+        </button>
       )}
-      <p className="text-right text-sm text-muted-foreground">update in process</p>
+      {failed ? <p className="text-right text-sm text-destructive" role="alert">{failed}</p> : null}
+      {camera && !locked ? (
+        <PortraitCamera
+          onClose={() => setCamera(false)}
+          onCapture={(image) => {
+            setCamera(false);
+            void runSave(image);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -3,16 +3,19 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { StudentPortrait } from "@/components/student-portrait";
 
+const portraitState = vi.hoisted(() => ({ image: null as string | null }));
+
 vi.mock("@tanstack/react-start", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-start")>();
   return {
     ...actual,
-    useServerFn: () => async () => ({ image: null, status: "ready", updatedAt: null }),
+    useServerFn: () => async () => ({ image: portraitState.image, status: "ready", updatedAt: null }),
   };
 });
 
-describe("paused profile icon", () => {
-  it("shows the gray HLC default, No icon yet, and update in process, with no camera", async () => {
+describe("camera photo icon", () => {
+  it("lets a student with no icon take a camera photo, and does not say update in process", async () => {
+    portraitState.image = null;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
@@ -21,10 +24,24 @@ describe("paused profile icon", () => {
     );
     expect(await screen.findByText("No icon yet.")).toBeInTheDocument();
     expect(screen.getByText("HLC")).toBeInTheDocument();
-    expect(screen.getByText("update in process")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Take your profile picture" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Take your profile picture" })).toBeInTheDocument();
+    expect(screen.queryByText("update in process")).toBeNull();
     expect(screen.queryByText("Set your profile picture")).toBeNull();
-    expect(screen.queryByText("Take photo")).toBeNull();
     expect(document.querySelector("input[type=file]")).toBeNull();
+  });
+
+  it("shows a saved icon and does not offer another photo", async () => {
+    portraitState.image = "c2F2ZWQ=";
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <StudentPortrait />
+      </QueryClientProvider>,
+    );
+    expect(await view.findByText((_, node) => node?.tagName === "IMG")).toBeInTheDocument();
+    expect(view.container.querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,c2F2ZWQ=");
+    expect(screen.queryByRole("button", { name: "Take your profile picture" })).toBeNull();
+    expect(screen.queryByText("No icon yet.")).toBeNull();
+    expect(screen.queryByText("update in process")).toBeNull();
   });
 });
