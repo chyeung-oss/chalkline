@@ -156,6 +156,22 @@ export function PortraitCamera({ onClose, onCapture }: { onClose: () => void; on
   );
 }
 
+const SETUP_LINES = ["Face the camera", "Face inside the frame", "Good light", "Hold still"] as const;
+
+/** Shown after sign-in when the student has no picture yet. The rest of the site stays closed. */
+export function PortraitSetup() {
+  return (
+    <section className="mx-auto max-w-lg space-y-4">
+      <h1 className="font-serif text-3xl font-semibold">Set your profile picture</h1>
+      <p className="text-base">The camera is the only way to take it. There is no file upload.</p>
+      <ul className="space-y-1 text-base">
+        {SETUP_LINES.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+      <StudentPortrait />
+    </section>
+  );
+}
+
 /** The signed-in student's picture, on the welcome row. A tap opens the camera. */
 export function StudentPortrait() {
   const queryClient = useQueryClient();
