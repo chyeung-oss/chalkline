@@ -266,7 +266,8 @@ function PersonalDashboard({ v }: { v: StudentView }) {
 function ScoreMark({ paper, text }: { paper: StudentView["papers"][number]; text: string }) {
   const effect = paperScoreEffect(paper);
   if (!effect) return <>{text}</>;
-  return <span className={effect === "fire" ? "score-fire" : "score-glow"}>{text}</span>;
+  const tone = effect === "full" ? "score-full" : effect === "low" ? "score-low" : "score-glow";
+  return <span className={tone}>{text}</span>;
 }
 
 function CorrectionExcuses({ v }: { v: TeacherView }) {

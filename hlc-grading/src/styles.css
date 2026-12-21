@@ -240,30 +240,50 @@
   background: color-mix(in oklch, var(--accent) 70%, white);
 }
 
-@keyframes score-fire {
-  0%, 100% { box-shadow: 0 0 8px 1px color-mix(in oklch, var(--warning) 70%, transparent); }
-  50% { box-shadow: 0 -6px 16px 3px color-mix(in oklch, var(--chart-3) 55%, transparent); }
+.score-low {
+  display: inline-block;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.4rem;
+  color: var(--destructive);
+  background: color-mix(in oklch, var(--destructive) 14%, white);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--destructive) 55%, transparent);
 }
 
-.score-fire {
+@keyframes score-full {
+  0%, 100% {
+    background: color-mix(in oklch, var(--accent) 75%, white);
+    box-shadow: 0 0 0 2px var(--primary), 0 0 14px 3px color-mix(in oklch, var(--gold) 70%, transparent);
+  }
+  50% {
+    background: color-mix(in oklch, var(--warning-soft) 80%, white);
+    box-shadow: 0 0 0 3px var(--chart-4), 0 0 18px 4px color-mix(in oklch, var(--chart-3) 55%, transparent);
+  }
+}
+
+.score-full {
   display: inline-block;
   padding: 0.1rem 0.35rem;
   border-radius: 0.4rem;
   color: var(--foreground);
-  background: color-mix(in oklch, var(--warning-soft) 80%, white);
-  animation: score-fire 0.9s ease-in-out infinite;
+  animation: score-full 0.9s ease-in-out infinite;
 }
 
-@keyframes saiyan-aura {
-  0%, 100% { text-shadow: 0 0 8px color-mix(in oklch, var(--gold) 80%, transparent), 0 0 16px color-mix(in oklch, var(--primary) 45%, transparent); }
-  50% { text-shadow: 0 0 14px color-mix(in oklch, var(--gold) 95%, white), 0 0 28px color-mix(in oklch, var(--primary) 60%, transparent); }
+@keyframes first-aura {
+  0%, 100% {
+    background: color-mix(in oklch, var(--accent) 45%, white);
+    box-shadow: 0 0 0 2px var(--primary), 0 0 8px 2px color-mix(in oklch, var(--primary) 30%, transparent);
+  }
+  50% {
+    background: color-mix(in oklch, var(--accent) 90%, white);
+    box-shadow: 0 0 0 4px var(--primary), 0 0 20px 6px color-mix(in oklch, var(--primary) 55%, transparent);
+  }
 }
 
-.saiyan-aura {
+.first-aura {
   display: inline-block;
-  padding: 0.1rem 0.35rem;
-  border-radius: 0.4rem;
-  animation: saiyan-aura 1.1s ease-in-out infinite;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.5rem;
+  animation: first-aura 0.9s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -272,17 +292,19 @@
   .rank-rise,
   .chart-draw,
   .report-glow,
-  .score-fire,
-  .saiyan-aura {
+  .score-full,
+  .first-aura {
     animation: none;
   }
   .chart-draw {
     stroke-dashoffset: 0;
   }
-  .score-fire {
-    box-shadow: 0 0 10px 2px color-mix(in oklch, var(--warning) 55%, transparent);
+  .score-full {
+    background: color-mix(in oklch, var(--warning-soft) 80%, white);
+    box-shadow: 0 0 0 2px var(--primary), 0 0 12px 3px color-mix(in oklch, var(--gold) 60%, transparent);
   }
-  .saiyan-aura {
-    text-shadow: 0 0 10px color-mix(in oklch, var(--gold) 80%, transparent);
+  .first-aura {
+    background: color-mix(in oklch, var(--accent) 80%, white);
+    box-shadow: 0 0 0 3px var(--primary), 0 0 12px 3px color-mix(in oklch, var(--primary) 40%, transparent);
   }
 }

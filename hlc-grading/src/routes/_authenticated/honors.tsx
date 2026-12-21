@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/honors")({
 type Stat = { n: number; mean: number | null; sd: number | null; fail: number; absent: number };
 type Top = { rank: number; name: string; isMe?: boolean; pct?: number; studentNumber?: string | null };
 
-function Board({ rows, note, portraitFor, illustrated, play = false }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }[]; note?: string; portraitFor?: (row: { rank: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }) => { src: string; version: string } | null; illustrated?: boolean; play?: boolean }) {
+function Board({ rows, note, portraitFor, illustrated, play = false, glowFirst = false }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }[]; note?: string; portraitFor?: (row: { rank: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }) => { src: string; version: string } | null; illustrated?: boolean; play?: boolean; glowFirst?: boolean }) {
   const top = rows.filter((r) => r.rank <= 3);
   return (
     <div data-guide="leaderboard">
@@ -34,7 +34,7 @@ function Board({ rows, note, portraitFor, illustrated, play = false }: { rows: {
             <li key={i} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-4 last:border-b-0", r.rank === 1 && "border-l-4 border-l-primary pl-4", r.isMe && "text-primary")}>
               <RankBadge rank={r.rank} />
               <PortraitMark {...(portraitFor?.(r) ?? { src: null })} />
-              <span className={cn("min-w-0 flex-1 basis-40 text-base", r.rank === 1 ? "font-semibold" : "font-medium")}>{r.name}{r.isMe ? " (you)" : ""}</span>
+              <span className={cn("min-w-0 flex-1 basis-40 text-base", r.rank === 1 ? "font-semibold" : "font-medium", glowFirst && r.rank === 1 && "first-aura")}>{r.name}{r.isMe ? " (you)" : ""}</span>
               <span className="min-w-16 text-right">
                 <span className="block font-serif text-3xl font-semibold leading-none"><CountNumber value={r.cq} play={play} /></span>
                 <span className="text-sm text-muted-foreground">Chapter</span>
@@ -107,7 +107,7 @@ function QuizCards({ quizzes, portraitFor, glowFirst = false }: { quizzes: { id:
                 <li key={i} className={cn("flex min-h-11 items-center gap-3 border-b py-2 text-base last:border-b-0", p.isMe && "text-primary")}>
                   <RankBadge rank={p.rank} />
                   {portraitFor ? <PortraitMark {...(portraitFor(p) ?? { src: null })} /> : null}
-                  <span className={cn("min-w-0 flex-1", p.rank === 1 && "font-semibold", glowFirst && p.rank === 1 && "saiyan-aura")}>{p.name}{p.isMe ? " (you)" : ""}</span>
+                  <span className={cn("min-w-0 flex-1", p.rank === 1 && "font-semibold", glowFirst && p.rank === 1 && "first-aura")}>{p.name}{p.isMe ? " (you)" : ""}</span>
                   {p.pct != null && <span className="font-serif text-xl font-semibold">{fmt(p.pct)}%</span>}
                 </li>
               ))}
@@ -214,7 +214,7 @@ function StudentHonorsBody({ v }: { v: StudentView }) {
         <HowToUse page="honors" />
       </div>
       <StudentPageHeading title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The quizzes leaderboard, then the top three on each quiz.`} art={<HonorsArt className="mb-6" />} />
-      <Board illustrated play={play} rows={v.board} portraitFor={(row) => boardPortrait({ portraits: portraits.data, studentNumber: row.studentNumber, isMe: !!row.isMe, mine: portrait.data })} />
+      <Board illustrated play={play} glowFirst rows={v.board} portraitFor={(row) => boardPortrait({ portraits: portraits.data, studentNumber: row.studentNumber, isMe: !!row.isMe, mine: portrait.data })} />
       <div data-guide="your-top-three">
       <PaperFilter selected={selected} onSelected={setSelected} hint={mine ? "Showing the quizzes where you placed." : "The quizzes leaderboard stays for the whole term."} trailing={{ label: "Your top three", pressed: mine, onClick: () => setMine((on) => !on) }} />
       <GuideNote target="your-top-three" />
