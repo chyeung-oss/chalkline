@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { getListedPortraitIndex, getListedPortraitThumb, getPortrait, savePortrait } from "@/lib/grading.functions";
+import { generatePortrait, getListedPortraitIndex, getListedPortraitThumb, getPortrait, savePortrait } from "@/lib/grading.functions";
 import { readPortraitThumbCache, writePortraitThumbCache } from "@/lib/portrait-cache";
+import { PORTRAIT_STEP_TIMEOUT_MS, portraitStepPercent, withPortraitTimeout, type PortraitStepId } from "@/lib/portrait-progress";
 import { Button } from "@/components/ui/button";
 import { CameraSetupArt } from "@/components/page-art";
 
@@ -65,9 +66,24 @@ export function boardPortrait(input: {
   return mine ?? listed;
 }
 
-/** 32px, smaller than the 128px picture beside Welcome back. */
+/** Leaderboard default. Drawn in the page. No portrait is generated or stored. */
+export function DefaultIcon() {
+  return (
+    <span className="inline-flex shrink-0 flex-col items-center gap-0.5">
+      <span
+        className="default-icon inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-neutral-300 text-[8px] font-semibold leading-none text-neutral-600 ring-2 ring-neutral-400"
+        aria-hidden="true"
+      >
+        HLC
+      </span>
+      <span className="max-w-[4.5rem] text-center text-[10px] leading-tight text-muted-foreground">No icon yet.</span>
+    </span>
+  );
+}
+
+/** 32px, smaller than the 128px picture beside Welcome back. A missing icon uses the gray HLC default. */
 export function PortraitMark({ src, version }: { src: string | null; version?: string }) {
-  if (!src) return null;
+  if (!src) return <DefaultIcon />;
   return <img key={version ?? src} src={src} alt="" loading="lazy" className="size-8 shrink-0 rounded-sm object-cover" />;
 }
 
@@ -190,7 +206,9 @@ export function PortraitSetup() {
         </div>
         <CameraSetupArt />
       </div>
-      <StudentPortrait />
+      <div className="flex justify-center">
+        <StudentPortrait />
+      </div>
     </section>
   );
 }
@@ -199,37 +217,54 @@ export function PortraitSetup() {
 export function StudentPortrait() {
   const queryClient = useQueryClient();
   const portrait = useOwnPortrait();
+  const generateFn = useServerFn(generatePortrait);
   const saveFn = useServerFn(savePortrait);
   const [camera, setCamera] = useState(false);
-  const save = useMutation({
-    mutationFn: (image: string) => saveFn({ data: { image } }),
-    onMutate: () => {
-      const previous = queryClient.getQueryData(["portrait"]);
-      queryClient.setQueryData(["portrait"], { image: null, status: "pending" as const });
-      return { previous };
-    },
-    onSuccess: (result) => {
+  const [step, setStep] = useState<PortraitStepId | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const busy = step != null && step !== "saved" && failed == null;
+  const src = busy ? null : portraitSrc(portrait.data?.image);
+  const percent = step ? portraitStepPercent(step) : null;
+
+  async function runSave(image: string) {
+    setFailed(null);
+    setStep("photo-ready");
+    const previous = queryClient.getQueryData(["portrait"]);
+    queryClient.setQueryData(["portrait"], { image: null, status: "pending" as const });
+    try {
+      setStep("sending");
+      const generating = generateFn({ data: { image } });
+      setStep("generating");
+      await withPortraitTimeout(generating, PORTRAIT_STEP_TIMEOUT_MS.generating);
+      setStep("saving");
+      const result = await withPortraitTimeout(saveFn(), PORTRAIT_STEP_TIMEOUT_MS.saving);
+      setStep("saved");
       queryClient.setQueryData(["portrait"], { image: result.image, status: "ready" as const, updatedAt: result.updatedAt });
       void queryClient.invalidateQueries({ queryKey: ["listed-portraits"] });
-    },
-    onError: (error, _image, context) => {
-      queryClient.setQueryData(["portrait"], context?.previous);
+      setStep(null);
+    } catch (error) {
+      queryClient.setQueryData(["portrait"], previous);
       const message = error instanceof Error ? error.message : "Could not save your picture.";
+      setFailed(message);
+      setStep(null);
       toast.error(message);
-    },
-  });
-  const pending = save.isPending;
-  const src = pending ? null : portraitSrc(portrait.data?.image);
+    }
+  }
+
   return (
-    <>
+    <div className="flex max-w-40 flex-col items-end gap-1">
       <button
         type="button"
+        data-guide="profile-photo"
         className="relative inline-flex size-32 min-h-11 min-w-11 cursor-pointer items-center justify-center overflow-hidden rounded-md border bg-muted"
-        aria-label={pending ? "Verification in process." : src ? "Your profile picture" : "Take your profile picture"}
-        disabled={save.isPending}
-        onClick={() => setCamera(true)}
+        aria-label={busy ? "Verification in process." : src ? "Your profile picture" : "Take your profile picture"}
+        disabled={busy}
+        onClick={() => {
+          setFailed(null);
+          setCamera(true);
+        }}
       >
-        {pending ? (
+        {busy ? (
           <span className="px-3 text-center text-sm font-medium">Verification in process.</span>
         ) : src ? (
           <img src={src} alt="" className="size-full object-cover" />
@@ -237,15 +272,19 @@ export function StudentPortrait() {
           <span className="px-2 text-center text-sm text-muted-foreground">Photo</span>
         )}
       </button>
+      {busy && percent != null && percent < 100 ? (
+        <p className="text-right text-sm font-medium tabular-nums" aria-live="polite">{percent}%</p>
+      ) : null}
+      {failed ? <p className="text-right text-sm text-destructive" role="alert">{failed}</p> : null}
       {camera ? (
         <PortraitCamera
           onClose={() => setCamera(false)}
           onCapture={(image) => {
             setCamera(false);
-            save.mutate(image);
+            void runSave(image);
           }}
         />
       ) : null}
-    </>
+    </div>
   );
 }

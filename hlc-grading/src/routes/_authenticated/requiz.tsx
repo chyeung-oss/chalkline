@@ -39,7 +39,7 @@ function QuizTabs({ tab, onChange }: { tab: "upload" | "progress"; onChange: (ta
     ["progress", "Re-quiz progress"],
   ] as const;
   return (
-    <div role="tablist" aria-label="Quizzes" className="flex flex-wrap gap-2">
+    <div role="tablist" aria-label="Quizzes" data-guide="quiz-tabs" className="flex flex-wrap gap-2">
       {tabs.map(([id, label]) => (
         <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => onChange(id)} className={tab === id ? "inline-flex min-h-11 items-center rounded-md border border-primary bg-primary px-4 text-base text-primary-foreground" : "inline-flex min-h-11 items-center rounded-md border bg-secondary px-4 text-base"}>
           {label}
@@ -52,14 +52,15 @@ function QuizTabs({ tab, onChange }: { tab: "upload" | "progress"; onChange: (ta
 function StudentQuizzes({ v }: { v: StudentView }) {
   const [tab, setTab] = useState<"upload" | "progress">("upload");
   return (
-    <div className="page-open space-y-6">
+    <div className="page-open student-play space-y-6">
       <StudentWelcome v={v} />
       <div className="flex justify-end">
-        <HowToUse page="quizzes" />
+        <HowToUse page="quizzes" onStep={(target) => setTab(target === "requiz-progress" ? "progress" : "upload")} />
       </div>
       <PageHeader title="Quizzes" subtitle="Upload a correction, or see which quizzes still need a re-quiz." />
       <QuizTabs tab={tab} onChange={setTab} />
-      {tab === "upload" ? <UploadCorrections papers={v.corrections} /> : (
+      {tab === "upload" ? <div data-guide="upload-corrections"><UploadCorrections papers={v.corrections} /></div> : (
+        <div data-guide="requiz-progress">
         <Section title="Re-quiz progress" note="Every re-quiz. A tick means it is finished.">
           {v.requiz.length === 0 ? <Empty art={<RequizEmptyArt />}>No re-quiz.</Empty> : (
             <div className="overflow-x-auto">
@@ -76,6 +77,7 @@ function StudentQuizzes({ v }: { v: StudentView }) {
             </div>
           )}
         </Section>
+        </div>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CountMark } from "@/components/count-mark";
 import { HowToUse } from "@/components/how-to-use";
 import { ReportCardArt } from "@/components/page-art";
@@ -20,7 +20,8 @@ import { NonDataState, StudentWelcome, type StudentView, type TeacherView } from
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { dashboardMotionAllowed, markDashboardMotionPlayed } from "@/lib/visit-motion";
+import { pageMotionAllowed } from "@/lib/visit-motion";
+import { paperScoreEffect } from "@/lib/paper-effect";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -149,10 +150,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
   const [focus, setFocus] = useState<MarkFocus>("all");
   const portrait = useOwnPortrait();
   const listed = useListedPortraits(v.cls.id);
-  const [play] = useState(() => dashboardMotionAllowed());
-  useEffect(() => {
-    if (play) markDashboardMotionPlayed();
-  }, [play]);
+  const [play] = useState(() => pageMotionAllowed());
   const topIds = new Set([...v.sq, ...v.cq].filter((quiz) => quiz.top3.some((place) => place.isMe)).map((quiz) => quiz.id));
   const shown = visiblePapers(v.papers.map((paper) => ({ ...paper, group: paperGroup(paper.kind), top3: topIds.has(paper.id) })), selected, focus);
   const mark = (p: StudentView["papers"][number]) => {
@@ -161,13 +159,13 @@ function PersonalDashboard({ v }: { v: StudentView }) {
     return p.score == null ? "—" : String(p.score);
   };
   return (
-    <div className="page-open space-y-6">
+    <div className="page-open student-play space-y-6">
       <StudentWelcome v={v} />
       <div className="flex justify-end">
         <HowToUse page="dashboard" />
       </div>
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
-        <div className={cn("border-l-4 border-primary bg-card px-5 py-6", play ? "report-glow" : "report-glow-still")}>
+        <div data-guide="report-card" className={cn("rounded-2xl border-l-4 border-primary bg-card px-5 py-6", play ? "report-glow" : "report-glow-still")}>
           <div className="flex items-start gap-4">
             <div className="min-w-0 flex-1">
               <p className="text-sm text-muted-foreground">The mark that will appear on the report card</p>
@@ -179,7 +177,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           <div className="mt-3 sm:hidden">
             <ReportCardArt className="h-20 w-16" />
           </div>
-          <dl className="mt-3 grid grid-cols-3 gap-3 border-t pt-3">
+          <dl data-guide="report-parts" className="mt-3 grid grid-cols-3 gap-3 border-t pt-3">
             {([
               ["A1", v.websams.a1, true],
               ["A2", v.websams.a2, false],
@@ -197,12 +195,12 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           </dl>
           <PassLine name={v.me.name} a1={v.websams.a1} a2={v.websams.a2} a3={v.websams.a3} />
         </div>
-        <div className="rounded-lg border bg-card p-5">
+        <div data-guide="overall-ranking" className="rounded-2xl border bg-card p-5">
           <h2 className="font-semibold">Overall ranking</h2>
           <p className="mt-3 font-serif text-5xl font-semibold leading-none text-primary">{v.card.rank == null ? "—" : <span className={play ? "rank-rise" : undefined}>{placeWord(v.card.rank)}</span>}</p>
           <p className="mt-2 text-sm text-muted-foreground">{v.card.rank == null ? "Not available" : "From the report card mark, out of 200."}</p>
           {topOverallPlaces(v.overallBoard).length > 0 && (
-            <ol className="mt-4 border-t">
+            <ol data-guide="ranking-list" className="mt-4 border-t">
               {topOverallPlaces(v.overallBoard).map((row, index) => (
                 <li key={`${row.rank}-${row.name}-${index}`} className={cn("flex items-center gap-3 border-b py-2 text-sm last:border-b-0", row.isMe && "font-semibold text-primary")}>
                   <span className="w-8 tabular-nums text-muted-foreground">{row.rank}</span>
@@ -226,6 +224,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           </dl>
         </div>
       </section>
+      <div data-guide="term-chart">
       <Section title="Across the term" note="Oldest first. Your percentage and the class average. Other students' scores stay hidden.">
         <div className="mb-4 space-y-1 text-base">
           <p>{recentImprovement(v.papers, "SQ")}</p>
@@ -235,7 +234,9 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           <ScoreTimeline draw={play} points={shown.map((p) => ({ id: p.id, label: chartLabel(p.title), mine: typeof p.pct === "number" ? p.pct : null, average: p.average }))} />
         )}
       </Section>
+      </div>
       <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and your ranking stay for the whole term." />
+      <div data-guide="marks-table">
       <Section title="Marks" note="Homework shows the letter entered for you. A blank homework is not yet entered. Other students' marks stay hidden.">
         {v.papers.length === 0 ? <Empty>No work yet.</Empty> : shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
           <div className="overflow-x-auto">
@@ -246,7 +247,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
                   <tr key={p.id}>
                     <td className="text-muted-foreground">{formatDate(p.givenOn)}</td>
                     <td><AssessmentName name={p.title} kind={p.kind} /></td>
-                    <td className="text-right font-medium whitespace-nowrap">{mark(p)}</td>
+                    <td className="text-right font-medium whitespace-nowrap"><ScoreMark paper={p} text={mark(p)} /></td>
                     <td className="text-right text-muted-foreground">{classAverageBeside(p.kind, p.total, p.average) ?? "—"}</td>
                     <td className="text-right text-muted-foreground">{p.total == null ? "—" : p.total}</td>
                   </tr>
@@ -256,8 +257,15 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           </div>
         )}
       </Section>
+      </div>
     </div>
   );
+}
+
+function ScoreMark({ paper, text }: { paper: StudentView["papers"][number]; text: string }) {
+  const effect = paperScoreEffect(paper);
+  if (!effect) return <>{text}</>;
+  return <span className={effect === "fire" ? "score-fire" : "score-glow"}>{text}</span>;
 }
 
 function CorrectionExcuses({ v }: { v: TeacherView }) {

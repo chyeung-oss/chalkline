@@ -1,11 +1,7 @@
 import { render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { CountMark } from "@/components/count-mark";
-import { countedMark, dashboardMotionAllowed, markDashboardMotionPlayed } from "@/lib/visit-motion";
-
-afterEach(() => {
-  sessionStorage.clear();
-});
+import { describe, expect, it } from "vitest";
+import { CountMark, CountNumber } from "@/components/count-mark";
+import { countedMark, countedWhole, pageMotionAllowed } from "@/lib/visit-motion";
 
 describe("dashboard motion", () => {
   it("counts from 0 and keeps one decimal", () => {
@@ -14,16 +10,22 @@ describe("dashboard motion", () => {
     expect(countedMark(160, 1)).toBe("160.0");
   });
 
+  it("counts a leaderboard whole number from 0", () => {
+    expect(countedWhole(4, 0)).toBe("0");
+    expect(countedWhole(4, 1)).toBe("4");
+    render(<CountNumber value={3} play={false} />);
+    expect(screen.getByText("3")).toBeInTheDocument();
+  });
+
   it("shows a missing mark at once and does not count it", () => {
     render(<CountMark value={null} play missing="Not yet available" />);
     expect(screen.getByText("Not yet available")).toBeInTheDocument();
     expect(screen.queryByText("0.0")).toBeNull();
   });
 
-  it("plays the dashboard motion only once per visit", () => {
-    expect(dashboardMotionAllowed()).toBe(true);
-    markDashboardMotionPlayed();
-    expect(dashboardMotionAllowed()).toBe(false);
+  it("plays the motion every time the page is opened", () => {
+    expect(pageMotionAllowed()).toBe(true);
+    expect(pageMotionAllowed()).toBe(true);
   });
 
   it("skips the motion when the device asks for reduced motion", () => {
@@ -38,7 +40,7 @@ describe("dashboard motion", () => {
       removeEventListener: () => {},
       dispatchEvent: () => false,
     })) as typeof window.matchMedia;
-    expect(dashboardMotionAllowed()).toBe(false);
+    expect(pageMotionAllowed()).toBe(false);
     window.matchMedia = original;
   });
 });

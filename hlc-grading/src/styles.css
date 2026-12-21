@@ -218,15 +218,74 @@
   box-shadow: 0 0 24px 2px color-mix(in oklch, var(--primary) 28%, transparent);
 }
 
+.student-play .rounded-lg {
+  border-radius: 1rem;
+}
+
+.guide-highlight {
+  position: relative;
+  z-index: 40;
+  outline: 3px solid var(--primary);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 8px color-mix(in oklch, var(--primary) 22%, transparent);
+  border-radius: 0.75rem;
+}
+
+.default-icon {
+  box-shadow: 0 0 0 3px color-mix(in oklch, oklch(0.7 0 0) 55%, transparent);
+}
+
+.score-glow {
+  display: inline-block;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.4rem;
+  box-shadow: 0 0 12px 2px color-mix(in oklch, var(--primary) 45%, transparent);
+  background: color-mix(in oklch, var(--accent) 70%, white);
+}
+
+@keyframes score-fire {
+  0%, 100% { box-shadow: 0 0 8px 1px color-mix(in oklch, var(--warning) 70%, transparent); }
+  50% { box-shadow: 0 -6px 16px 3px color-mix(in oklch, var(--chart-3) 55%, transparent); }
+}
+
+.score-fire {
+  display: inline-block;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.4rem;
+  color: var(--foreground);
+  background: color-mix(in oklch, var(--warning-soft) 80%, white);
+  animation: score-fire 0.9s ease-in-out infinite;
+}
+
+@keyframes saiyan-aura {
+  0%, 100% { text-shadow: 0 0 8px color-mix(in oklch, var(--gold) 80%, transparent), 0 0 16px color-mix(in oklch, var(--primary) 45%, transparent); }
+  50% { text-shadow: 0 0 14px color-mix(in oklch, var(--gold) 95%, white), 0 0 28px color-mix(in oklch, var(--primary) 60%, transparent); }
+}
+
+.saiyan-aura {
+  display: inline-block;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.4rem;
+  animation: saiyan-aura 1.1s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .page-open,
   .pass-line,
   .rank-rise,
   .chart-draw,
-  .report-glow {
+  .report-glow,
+  .score-fire,
+  .saiyan-aura {
     animation: none;
   }
   .chart-draw {
     stroke-dashoffset: 0;
+  }
+  .score-fire {
+    box-shadow: 0 0 10px 2px color-mix(in oklch, var(--warning) 55%, transparent);
+  }
+  .saiyan-aura {
+    text-shadow: 0 0 10px color-mix(in oklch, var(--gold) 80%, transparent);
   }
 }

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PortraitMark, boardPortrait } from "@/components/student-portrait";
 import { topOverallPlaces } from "@/lib/scoring";
@@ -40,5 +40,14 @@ describe("leaderboard portraits", () => {
     expect(img?.className).toContain("size-8");
     expect(img?.getAttribute("src")).toBe("data:image/jpeg;base64,stored-cartoon");
     expect(view.container.querySelectorAll("img")).toHaveLength(1);
+  });
+
+  it("shows a gray HLC default when a listed student has no icon, and does not draw a generated picture", () => {
+    const view = render(<PortraitMark src={null} />);
+    expect(screen.getByText("HLC")).toBeInTheDocument();
+    expect(screen.getByText("No icon yet.")).toBeInTheDocument();
+    expect(view.container.querySelector("img")).toBeNull();
+    expect(view.container.querySelector(".default-icon")?.className).toContain("ring-neutral-400");
+    expect(view.container.querySelector(".default-icon")?.className).toContain("size-8");
   });
 });

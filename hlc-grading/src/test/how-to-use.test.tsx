@@ -7,6 +7,9 @@ import { PAGE_GUIDE } from "@/lib/page-guide";
 function show(role: "student" | "teacher", page: "dashboard" | "honors" | "quizzes") {
   return render(
     <AppStateProvider role={role} email={role === "student" ? "math@hlc.edu.hk" : "chyeung@hlc.edu.hk"}>
+      <p data-guide="welcome">Welcome back</p>
+      <p data-guide="leaderboard">Quizzes leaderboard</p>
+      <p data-guide="quiz-tabs">Upload corrections</p>
       <HowToUse page={page} />
     </AppStateProvider>,
   );
@@ -20,20 +23,23 @@ describe("How to use", () => {
     expect(button.className).toContain("min-w-11");
     fireEvent.click(button);
     expect(screen.getByRole("dialog", { name: "How to use My dashboard" })).toBeInTheDocument();
-    expect(screen.getByText("The first line is Welcome back, then your name.")).toBeInTheDocument();
+    expect(screen.getByText("The first line is Welcome back, then your name. You see your own marks. You do not see another student's score.")).toBeInTheDocument();
+    expect(document.querySelector("[data-guide='welcome']")?.classList.contains("guide-highlight")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "How to use" }));
     expect(screen.getByRole("dialog", { name: "How to use My dashboard" })).toBeInTheDocument();
   });
 
-  it("uses the Honors and Quizzes facts from the student tutorial", () => {
+  it("walks Honors and Quizzes one item at a time", () => {
     const honors = show("student", "honors");
     fireEvent.click(screen.getByRole("button", { name: "How to use" }));
-    expect(screen.getByText("This page is the quizzes leaderboard.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("This page is the quizzes leaderboard. The heading is Quizzes leaderboard. You see the top three names. Each name has a Chapter count and a Section count. You see names for the top places. You do not see their scores.")).toBeInTheDocument();
     honors.unmount();
     show("student", "quizzes");
     fireEvent.click(screen.getByRole("button", { name: "How to use" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("This page has two tabs: Upload corrections and Re-quiz progress.")).toBeInTheDocument();
   });
 

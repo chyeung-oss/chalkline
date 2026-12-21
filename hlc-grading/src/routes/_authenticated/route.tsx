@@ -143,7 +143,7 @@ function Shell() {
           </div>
         )}
       </header>
-      <main className="mx-auto max-w-7xl px-6 py-8"><Outlet /></main>
+      <main className={role === "student" ? "student-play mx-auto max-w-7xl px-6 py-8" : "mx-auto max-w-7xl px-6 py-8"}><Outlet /></main>
     </div>
   );
 }

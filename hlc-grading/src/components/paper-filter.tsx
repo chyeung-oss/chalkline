@@ -32,7 +32,7 @@ export function PaperFilter({
   const picked = selected.filter((id) => groupIds.has(id));
   const all = picked.length === 0;
   return (
-    <section className="rounded-lg border bg-card p-5">
+    <section className="rounded-lg border bg-card p-5" data-guide="paper-filters">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">Show</h2>
         <p className="text-sm text-muted-foreground">{hint}</p>
@@ -50,7 +50,7 @@ export function PaperFilter({
         </div>
       </div>
       {onFocus && focus && (
-        <div className="mt-4" role="radiogroup" aria-label="Which marks">
+        <div className="mt-4" role="radiogroup" aria-label="Which marks" data-guide="mark-filters">
           <div className="mb-2 text-sm font-medium text-muted-foreground">Marks</div>
           <div className="flex flex-wrap gap-2">
             <Chip pressed={focus === "all"} onClick={() => onFocus("all")}>All marks</Chip>

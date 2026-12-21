@@ -19,11 +19,13 @@ export function NonDataState({ v }: { v: ViewData }) {
 export function StudentWelcome({ v }: { v: StudentView }) {
   const { role } = useAppState();
   return (
-    <PageHeader
-      title={`Welcome back ${v.me.name}`}
-      subtitle={`${v.me.class_label}, no. ${v.me.class_number}, ${v.cls.name} ${v.cls.term}`}
-      actions={<><StudentClassPicker v={v} />{role === "student" && <StudentPortrait />}</>}
-    />
+    <div data-guide="welcome">
+      <PageHeader
+        title={`Welcome back ${v.me.name}`}
+        subtitle={`${v.me.class_label}, no. ${v.me.class_number}, ${v.cls.name} ${v.cls.term}`}
+        actions={<><StudentClassPicker v={v} />{role === "student" && <StudentPortrait />}</>}
+      />
+    </div>
   );
 }
 

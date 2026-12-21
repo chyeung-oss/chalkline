@@ -1,0 +1,26 @@
+import { GRADE_VALUE, isGrade, type Kind } from "@/lib/scoring";
+
+export type PaperEffect = "glow" | "fire" | null;
+
+type PaperMark = {
+  kind: Kind;
+  absent: boolean;
+  grade: string | null;
+  score: number | null;
+  total: number | null;
+};
+
+/** 90% of the paper total glows. A full mark, including homework A, burns. ABS, blank, and missing marks do neither. A- is 90 and glows. */
+export function paperScoreEffect(paper: PaperMark): PaperEffect {
+  if (paper.absent) return null;
+  if (paper.kind === "HW") {
+    if (!isGrade(paper.grade)) return null;
+    if (paper.grade === "A") return "fire";
+    if (GRADE_VALUE[paper.grade] >= 90) return "glow";
+    return null;
+  }
+  if (paper.score == null || paper.total == null || !(paper.total > 0)) return null;
+  if (paper.score === paper.total) return "fire";
+  if (paper.score / paper.total >= 0.9) return "glow";
+  return null;
+}

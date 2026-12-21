@@ -14,6 +14,15 @@ export function portraitThumbPath(studentNumber: string): string {
   return `${studentNumber.trim().toLowerCase()}/portrait-32.jpg`;
 }
 
+/** Held only until the picture is saved. The live portrait stays in place until then. */
+export function portraitPendingPath(studentNumber: string): string {
+  return `${studentNumber.trim().toLowerCase()}/portrait-pending.jpg`;
+}
+
+export function portraitPendingThumbPath(studentNumber: string): string {
+  return `${studentNumber.trim().toLowerCase()}/portrait-32-pending.jpg`;
+}
+
 export function portraitThumbCacheKey(studentNumber: string, updatedAt: string): string {
   return `hlc-portrait-thumb:${studentNumber.trim().toLowerCase()}:${updatedAt}`;
 }
