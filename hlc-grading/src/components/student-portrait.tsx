@@ -11,6 +11,9 @@ import { Button } from "@/components/ui/button";
 
 const freshPortrait = { staleTime: 0, refetchOnMount: "always" as const };
 
+export type ListedPortrait = { studentNumber: string; image: string | null; updatedAt?: string; status?: string };
+export type BoardPicture = { src: string | null; version: string; pending?: boolean };
+
 export function useOwnPortrait() {
   const getFn = useServerFn(getPortrait);
   return useQuery({ queryKey: ["portrait"], queryFn: () => getFn(), ...freshPortrait });
@@ -23,15 +26,16 @@ export function useListedPortraits(classId: string) {
     queryKey: ["listed-portraits", classId],
     queryFn: async () => {
       const index = await indexFn({ data: { classId } });
-      const images = await Promise.all(index.map(async (row) => {
+      const images: Array<ListedPortrait | null> = await Promise.all(index.map(async (row) => {
+        if (row.status === "pending") return { studentNumber: row.studentNumber, image: null, updatedAt: row.updatedAt, status: "pending" };
         const cached = await readPortraitThumbCache(row.studentNumber, row.updatedAt);
-        if (cached) return { studentNumber: row.studentNumber, image: cached, updatedAt: row.updatedAt };
+        if (cached) return { studentNumber: row.studentNumber, image: cached, updatedAt: row.updatedAt, status: "ready" };
         const thumb = await thumbFn({ data: { classId, studentNumber: row.studentNumber, updatedAt: row.updatedAt } });
         if (!thumb) return null;
         await writePortraitThumbCache(thumb.studentNumber, thumb.updatedAt, thumb.image);
-        return thumb;
+        return { studentNumber: thumb.studentNumber, image: thumb.image, updatedAt: thumb.updatedAt, status: "ready" };
       }));
-      return images.filter((row): row is { studentNumber: string; image: string; updatedAt: string } => row != null);
+      return images.filter((row): row is ListedPortrait => row != null);
     },
     staleTime: 60_000,
   });
@@ -41,8 +45,6 @@ export function portraitSrc(image: string | null | undefined): string | null {
   return image ? `data:image/jpeg;base64,${image}` : null;
 }
 
-type ListedPortrait = { studentNumber: string; image: string; updatedAt?: string };
-
 export function listedPortraitSrc(
   portraits: ListedPortrait[] | undefined,
   studentNumber: string | null | undefined,
@@ -50,16 +52,20 @@ export function listedPortraitSrc(
   return boardPortrait({ portraits, studentNumber, isMe: false, mine: undefined })?.src ?? null;
 }
 
-/** The stored cartoon for a listed place. The signed-in student's own file wins when both are loaded, so an older copy is not kept. */
+/** The converted icon for a listed place. A saved camera photo stays hidden until that icon exists. */
 export function boardPortrait(input: {
   portraits: ListedPortrait[] | undefined;
   studentNumber: string | null | undefined;
   isMe: boolean;
   mine: { image?: string | null; status?: string; updatedAt?: string | null } | undefined;
-}): { src: string; version: string } | null {
+}): BoardPicture | null {
+  if (input.isMe && input.mine?.status === "pending") {
+    return { src: null, version: input.mine.updatedAt || "pending", pending: true };
+  }
   const hit = input.studentNumber && input.portraits
     ? input.portraits.find((row) => row.studentNumber.toLowerCase() === input.studentNumber?.toLowerCase())
     : undefined;
+  if (hit?.status === "pending") return { src: null, version: hit.updatedAt || "pending", pending: true };
   const listed = hit?.image ? { src: portraitSrc(hit.image)!, version: hit.updatedAt || hit.image } : null;
   const mine = input.isMe && input.mine?.status !== "pending" && input.mine?.image
     ? { src: portraitSrc(input.mine.image)!, version: input.mine.updatedAt || input.mine.image }
@@ -82,8 +88,15 @@ export function DefaultIcon() {
   );
 }
 
-/** 32px, smaller than the 128px picture beside Welcome back. A missing icon uses the gray HLC default. */
-export function PortraitMark({ src, version }: { src: string | null; version?: string }) {
+/** 32px, smaller than the 128px picture beside Welcome back. A missing photo uses the gray HLC default. A saved photo waiting for the AI icon says Verification in process. */
+export function PortraitMark({ src, version, pending = false }: { src: string | null; version?: string; pending?: boolean }) {
+  if (pending) {
+    return (
+      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border bg-muted px-0.5 text-center text-[7px] font-medium leading-tight">
+        Verification in process.
+      </span>
+    );
+  }
   if (!src) return <DefaultIcon />;
   return <img key={version ?? src} src={src} alt="" loading="lazy" className="size-8 shrink-0 rounded-sm object-cover" />;
 }
@@ -194,17 +207,17 @@ export function PortraitCamera({ onClose, onCapture }: { onClose: () => void; on
 
 const SETUP_LINES = ["Face the camera", "Face inside the frame", "Good light", "Hold still"] as const;
 
-/** Shown after sign-in when the student has no picture yet. Skip lets them continue into the site. */
-export function PortraitSetup({ onSkip }: { onSkip: () => void }) {
+/** Shown after sign-in when the student has no saved photo. The rest of the site stays closed until the photo is saved. */
+export function PortraitSetup() {
   return (
     <section className="mx-auto max-w-lg space-y-4">
       <h1 className="font-serif text-3xl font-semibold">Set your profile picture</h1>
       <p className="text-base">The camera is the only way to take it. There is no file upload.</p>
+      <p className="text-base">This photo will later be made into an AI icon.</p>
       <ul className="space-y-1 text-base">
         {SETUP_LINES.map((line) => <li key={line}>{line}</li>)}
       </ul>
       <StudentPortrait />
-      <Button type="button" variant="outline" className="min-h-11 min-w-11" onClick={onSkip}>Skip</Button>
     </section>
   );
 }
@@ -224,15 +237,16 @@ export function StudentPortrait() {
   const [camera, setCamera] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const src = portraitSrc(portrait.data?.image);
-  const canSave = canSetPortrait(role, portrait.data?.image, email);
+  const pending = portrait.data?.status === "pending";
+  const src = pending ? null : portraitSrc(portrait.data?.image);
+  const canSave = canSetPortrait(role, portrait.data?.image, email, portrait.data?.status);
 
   async function runSave(image: string) {
     setFailed(null);
     setSaving(true);
     try {
       const result = await saveFn({ data: { image } });
-      queryClient.setQueryData(["portrait"], { image: result.image, status: "ready" as const, updatedAt: result.updatedAt });
+      queryClient.setQueryData(["portrait"], { image: null, status: "pending" as const, updatedAt: result.updatedAt });
       void queryClient.invalidateQueries({ queryKey: ["listed-portraits"] });
     } catch (error) {
       const message = saveMessage(error);
@@ -245,22 +259,36 @@ export function StudentPortrait() {
 
   return (
     <div data-guide="profile-photo" className="flex max-w-40 flex-col items-end gap-1">
-      {src && !canSave ? (
+      {pending || saving ? (
+        canSave && !saving ? (
+          <button
+            type="button"
+            className="inline-flex min-h-11 min-w-11 cursor-pointer flex-col items-center"
+            aria-label="Take your profile picture"
+            onClick={() => {
+              setFailed(null);
+              setCamera(true);
+            }}
+          >
+            <span className="inline-flex size-32 items-center justify-center rounded-md border bg-muted px-3 text-center text-sm font-medium">Verification in process.</span>
+          </button>
+        ) : (
+          <span className="inline-flex size-32 items-center justify-center rounded-md border bg-muted px-3 text-center text-sm font-medium">Verification in process.</span>
+        )
+      ) : src && !canSave ? (
         <img src={src} alt="" className="size-32 rounded-md object-cover" />
       ) : (
         <button
           type="button"
           className="inline-flex min-h-11 min-w-11 cursor-pointer flex-col items-center gap-0.5"
-          aria-label={saving ? "Verification in process." : "Take your profile picture"}
-          disabled={saving || portrait.isPending}
+          aria-label="Take your profile picture"
+          disabled={portrait.isPending}
           onClick={() => {
             setFailed(null);
             setCamera(true);
           }}
         >
-          {saving ? (
-            <span className="inline-flex size-32 items-center justify-center rounded-md border bg-muted px-3 text-center text-sm font-medium">Verification in process.</span>
-          ) : src ? (
+          {src ? (
             <img src={src} alt="" className="size-32 rounded-md object-cover" />
           ) : (
             <span
@@ -270,7 +298,7 @@ export function StudentPortrait() {
               HLC
             </span>
           )}
-          {saving || src ? null : <span className="text-center text-sm text-muted-foreground">No icon yet.</span>}
+          {src ? null : <span className="text-center text-sm text-muted-foreground">No icon yet.</span>}
         </button>
       )}
       {failed ? <p className="text-right text-sm text-destructive" role="alert">{failed}</p> : null}

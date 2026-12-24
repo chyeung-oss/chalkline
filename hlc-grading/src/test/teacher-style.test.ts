@@ -26,6 +26,7 @@ describe("teacher view style", () => {
     const layout = readFileSync("src/routes/_authenticated/route.tsx", "utf8");
     expect(layout).toContain('className="student-play mx-auto max-w-7xl px-6 py-8"');
     expect(layout).toContain("PortraitSetup");
-    expect(layout).toContain("skipPortraitAsk");
+    expect(layout).toContain("studentMustSetPortrait");
+    expect(layout).not.toContain("Skip");
   });
 });

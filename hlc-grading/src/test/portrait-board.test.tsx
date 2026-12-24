@@ -15,7 +15,7 @@ describe("leaderboard portraits", () => {
     const other = boardPortrait({ portraits, studentNumber: "HLC1", isMe: false, mine: undefined });
     expect(other?.src).toBe("data:image/jpeg;base64,older-file");
     expect(boardPortrait({ portraits, studentNumber: "HLC9", isMe: false, mine: undefined })).toBeNull();
-    expect(boardPortrait({ portraits, studentNumber: "HLC1", isMe: true, mine: { image: null, status: "pending", updatedAt: storedAt } })?.src).toBe(other?.src);
+    expect(boardPortrait({ portraits, studentNumber: "HLC1", isMe: true, mine: { image: null, status: "pending", updatedAt: storedAt } })).toEqual({ src: null, version: storedAt, pending: true });
 
     const rows = topOverallPlaces([
       { rank: 10, name: "Ada", isMe: true, studentNumber: "HLC1" },
@@ -49,5 +49,13 @@ describe("leaderboard portraits", () => {
     expect(view.container.querySelector("img")).toBeNull();
     expect(view.container.querySelector(".default-icon")?.className).toContain("ring-neutral-400");
     expect(view.container.querySelector(".default-icon")?.className).toContain("size-8");
+  });
+
+  it("says Verification in process for a saved photo that is not an AI icon yet, and does not draw the camera photo", () => {
+    const view = render(<PortraitMark src="data:image/jpeg;base64,Y2FtZXJh" pending />);
+    expect(screen.getByText("Verification in process.")).toBeInTheDocument();
+    expect(view.container.querySelector("img")).toBeNull();
+    expect(screen.queryByText("No icon yet.")).toBeNull();
+    expect(screen.queryByText("HLC")).toBeNull();
   });
 });
