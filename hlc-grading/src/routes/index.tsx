@@ -1,9 +1,9 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { portalRoleFromUser } from "@/lib/scoring";
+import { portalRoleFromUser, rosterRowMatchesSession } from "@/lib/scoring";
 import { markUnknownAccount } from "@/lib/unknown-account";
-import { CLASSROOM_TITLE, afterSignInPath, classworkHome, gradesHome, saveClassroomNext, seesClassroomHome, takeClassroomNext, type ClassroomArea } from "@/lib/classroom";
+import { CLASSROOM_TITLE, CLASSROOM_YEAR_LINE, afterSignInPath, classNameFromRecord, classroomClassLine, classworkHome, gradesHome, saveClassroomNext, seesClassroomHome, takeClassroomNext, type ClassroomArea } from "@/lib/classroom";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
@@ -23,6 +23,7 @@ function HomePage() {
   const [role, setRole] = useState<string>("none");
   const [email, setEmail] = useState("");
   const [blocked, setBlocked] = useState(false);
+  const [classLine, setClassLine] = useState(CLASSROOM_YEAR_LINE);
 
   useEffect(() => {
     let cancel = false;
@@ -30,6 +31,7 @@ function HomePage() {
       if (cancel) return;
       if (!data.user) {
         setSignedIn(false);
+        setClassLine(classroomClassLine({ signedIn: false, role: "none" }));
         setReady(true);
         return;
       }
@@ -58,9 +60,12 @@ function HomePage() {
         }
         setBlocked(true);
       }
+      const line = await loadClassroomClassLine(identity.role, identity.studentNumber, data.user.email ?? "");
+      if (cancel) return;
       setSignedIn(true);
       setRole(identity.role);
       setEmail(data.user.email ?? "");
+      setClassLine(line);
       setReady(true);
     });
     return () => {
@@ -93,12 +98,13 @@ function HomePage() {
     setRole("none");
     setEmail("");
     setBlocked(false);
+    setClassLine(classroomClassLine({ signedIn: false, role: "none" }));
   }
 
   return (
     <main className="grid min-h-screen grid-cols-1 lg:grid-cols-[1fr_480px]">
       <div className="flex flex-col justify-between bg-primary p-12 text-primary-foreground">
-        <div className="text-sm font-medium opacity-80">S4A 2026-2028 DSE Mathematics</div>
+        <div className="text-sm font-medium opacity-80">{classLine}</div>
         <div>
           <h1 className="text-5xl font-semibold leading-tight">{CLASSROOM_TITLE}</h1>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -122,4 +128,20 @@ function HomePage() {
       </div>
     </main>
   );
+}
+
+async function loadClassroomClassLine(role: string, studentNumber: string | null, email: string): Promise<string> {
+  if (role === "teacher") {
+    const { data } = await supabase.from("classes").select("name").order("name");
+    return classroomClassLine({ signedIn: true, role, classNames: (data ?? []).map((row) => row.name) });
+  }
+  if (role !== "student" || !studentNumber) return classroomClassLine({ signedIn: true, role });
+  const numbers = [...new Set([studentNumber, studentNumber.toUpperCase()])];
+  const { data } = await supabase.from("students").select("student_number,classes(name)").in("student_number", numbers);
+  const row = (data ?? []).find((item) => rosterRowMatchesSession(item.student_number, email));
+  return classroomClassLine({
+    signedIn: true,
+    role,
+    className: classNameFromRecord(row?.classes as { name?: string | null } | { name?: string | null }[] | null),
+  });
 }

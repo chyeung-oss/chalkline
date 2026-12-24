@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CLASSROOM_TITLE, afterSignInPath, classworkHome, gradesHome, seesClassroomHome } from "@/lib/classroom";
+import { CLASSROOM_TITLE, CLASSROOM_YEAR_LINE, afterSignInPath, classNameFromRecord, classroomClassLine, classworkHome, gradesHome, seesClassroomHome } from "@/lib/classroom";
 
 describe("classroom homepage", () => {
   it("uses the exact classroom title and the two area buttons", () => {
@@ -48,5 +48,21 @@ describe("classroom homepage", () => {
     expect(readFileSync("src/routes/auth.tsx", "utf8")).toContain("2026-2027 Mathematics");
     expect(readFileSync("src/routes/auth.tsx", "utf8")).not.toContain("S4A 2026-2028 DSE Mathematics");
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("blockedClassworkPath");
+  });
+
+  it("shows each signed-in account their own class line instead of the old S4A year line", () => {
+    const home = readFileSync("src/routes/index.tsx", "utf8");
+    expect(home).not.toContain("S4A 2026-2028 DSE Mathematics");
+    expect(home).toContain("classroomClassLine");
+    expect(home).toContain("classes(name)");
+    expect(CLASSROOM_YEAR_LINE).toBe("2026-2027 Mathematics");
+    expect(classroomClassLine({ signedIn: false, role: "none" })).toBe("2026-2027 Mathematics");
+    expect(classroomClassLine({ signedIn: true, role: "student", className: "S4A" })).toBe("S4A");
+    expect(classroomClassLine({ signedIn: true, role: "student", className: "S3M3" })).toBe("S3M3");
+    expect(classroomClassLine({ signedIn: true, role: "student", className: "S1M1" })).toBe("S1M1");
+    expect(classroomClassLine({ signedIn: true, role: "teacher", classNames: ["S4A", "S1M1", "S3M4", "S3M3"] })).toBe("S1M1, S3M3, S3M4, S4A");
+    expect(classroomClassLine({ signedIn: true, role: "teacher", classNames: ["S4A", "S1M1", "S3M4", "S3M3"] })).not.toBe("S4A");
+    expect(classNameFromRecord({ name: "S4A" })).toBe("S4A");
+    expect(classNameFromRecord([{ name: "S3M3" }])).toBe("S3M3");
   });
 });

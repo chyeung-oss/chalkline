@@ -2,6 +2,7 @@ import { canOpenClassworkDoing } from "@/lib/classwork";
 
 export const CLASSROOM_NEXT_KEY = "hlc-classroom-next";
 export const CLASSROOM_TITLE = "Mr. Yeung's Classroom";
+export const CLASSROOM_YEAR_LINE = "2026-2027 Mathematics";
 
 export type ClassroomArea = "classwork" | "grades";
 
@@ -25,6 +26,27 @@ export function afterSignInPath(role: string, email: string | null | undefined):
 
 export function blockedClassworkPath(role: string, email: string | null | undefined): "/" | "/dashboard" {
   return seesClassroomHome(role, email) ? "/" : "/dashboard";
+}
+
+/** Signed-out visitors see the year. A student sees their class name. The teacher sees every class, not one invented class. */
+export function classroomClassLine(input: {
+  signedIn: boolean;
+  role: string;
+  className?: string | null;
+  classNames?: readonly string[] | null;
+}): string {
+  if (!input.signedIn) return CLASSROOM_YEAR_LINE;
+  if (input.role === "teacher") {
+    const names = [...new Set((input.classNames ?? []).map((name) => name.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    return names.length ? names.join(", ") : CLASSROOM_YEAR_LINE;
+  }
+  const className = (input.className ?? "").trim();
+  return className || CLASSROOM_YEAR_LINE;
+}
+
+export function classNameFromRecord(classes: { name?: string | null } | { name?: string | null }[] | null | undefined): string {
+  const row = Array.isArray(classes) ? classes[0] : classes;
+  return (row?.name ?? "").trim();
 }
 
 export function saveClassroomNext(area: ClassroomArea) {
