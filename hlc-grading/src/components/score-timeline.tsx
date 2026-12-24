@@ -1,13 +1,13 @@
-export function ScoreTimeline({ points }: { points: { id: string; label: string; mine: number | null; average: number | null }[] }) {
+export function ScoreTimeline({ points, draw = false }: { points: { id: string; label: string; mine: number | null; average: number | null }[]; draw?: boolean }) {
   const plotted = points.filter((p) => p.mine != null || p.average != null);
   if (plotted.length === 0) return <p className="text-sm text-muted-foreground">No test scores yet.</p>;
 
   const width = 640;
   const height = 280;
-  const left = 36;
-  const right = 12;
+  const left = 120;
+  const right = 16;
   const top = 16;
-  const bottom = 72;
+  const bottom = 108;
   const plotW = width - left - right;
   const plotH = height - top - bottom;
   const xAt = (i: number) => left + (plotted.length === 1 ? plotW / 2 : (i / (plotted.length - 1)) * plotW);
@@ -41,7 +41,7 @@ export function ScoreTimeline({ points }: { points: { id: string; label: string;
           </g>
         ))}
         <path d={path(segments((p) => p.average))} fill="none" stroke="var(--chart-2)" strokeWidth="2" strokeDasharray="5 4" />
-        <path d={path(segments((p) => p.mine))} fill="none" stroke="var(--primary)" strokeWidth="2.5" />
+        <path className={draw ? "chart-draw" : undefined} pathLength={1} d={path(segments((p) => p.mine))} fill="none" stroke="var(--primary)" strokeWidth="2.5" />
         {plotted.map((p, i) => (
           <g key={p.id}>
             {p.average != null && <circle cx={xAt(i)} cy={yAt(p.average)} r="3.5" fill="var(--chart-2)" />}

@@ -1,0 +1,56 @@
+import { grokApiKey, grokResponseText, parseGrokMark, type ClassworkKind, type ClassworkMark } from "@/lib/classwork";
+
+const GROK_URL = "https://api.grok.com/v1/responses";
+const GROK_MODEL = "grok-4.7";
+
+export async function markClassworkAnswer(input: {
+  kind: ClassworkKind;
+  prompt: string;
+  answer: string;
+  response: string;
+  choices?: string[] | null;
+  questionImage?: string | null;
+  ink?: string | null;
+}): Promise<{ mark: ClassworkMark; note: string } | null> {
+  const key = grokApiKey();
+  if (!key) return null;
+  const steps = input.kind === "long"
+    ? "Mark this long question by the marking steps. Award right if the steps are met, partial if some steps are met, and wrong if the steps are not met. In note, write the step comments."
+    : input.kind === "mc"
+      ? "Mark this multiple-choice answer. The student chose A, B, C, or D. Use right or wrong."
+      : input.ink
+        ? "Mark this handwritten answer at once. Use right or wrong."
+        : "Mark this typed short answer. Use right or wrong.";
+  const imageNote = input.kind === "long"
+    ? "The question is in the first image. The student's handwritten work is in the second image."
+    : "The question is in the image. The student's answer is in the text below.";
+  const text = [
+    "You mark one classwork answer.",
+    steps,
+    imageNote,
+    "Reply with JSON only: {\"mark\":\"right\"|\"wrong\"|\"partial\",\"note\":\"short reason or step comments\"}.",
+    `Question type: ${input.kind}`,
+    input.prompt ? `Question label: ${input.prompt}` : "",
+    input.choices?.length ? `Choices: ${input.choices.join(" | ")}` : "",
+    `Answer or marking notes: ${input.answer}`,
+    input.response ? `Student response: ${input.response}` : "",
+  ].filter(Boolean).join("\n");
+
+  const content: Array<Record<string, string>> = [{ type: "input_text", text }];
+  if (input.questionImage) content.push({ type: "input_image", image_url: input.questionImage });
+  if (input.ink) content.push({ type: "input_image", image_url: input.ink });
+
+  const response = await fetch(GROK_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${key}`,
+    },
+    body: JSON.stringify({
+      model: GROK_MODEL,
+      input: input.questionImage || input.ink ? [{ role: "user", content }] : text,
+    }),
+  });
+  if (!response.ok) return null;
+  return parseGrokMark(grokResponseText(await response.json()));
+}

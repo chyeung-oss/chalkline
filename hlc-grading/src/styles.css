@@ -147,3 +147,164 @@
   th { text-align: left; }
   td, th { font-variant-numeric: tabular-nums; }
 }
+
+@keyframes page-open {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.page-open {
+  animation: page-open 0.45s ease-out both;
+}
+
+@keyframes pass-line {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pass-line {
+  animation: pass-line 0.45s ease-out both;
+}
+
+@keyframes rank-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rank-rise {
+  display: inline-block;
+  animation: rank-rise 0.7s ease-out both;
+}
+
+@keyframes chart-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+.chart-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: chart-draw 1s ease-out both;
+}
+
+@keyframes report-glow {
+  from { box-shadow: 0 0 0 0 transparent; }
+  to { box-shadow: 0 0 24px 2px color-mix(in oklch, var(--primary) 28%, transparent); }
+}
+
+.report-glow {
+  animation: report-glow 1s ease-out both;
+}
+
+.report-glow-still {
+  box-shadow: 0 0 24px 2px color-mix(in oklch, var(--primary) 28%, transparent);
+}
+
+.student-play .rounded-lg {
+  border-radius: 1rem;
+}
+
+.guide-open [data-guide] {
+  outline: 3px solid var(--primary);
+  outline-offset: 4px;
+  border-radius: 0.75rem;
+}
+
+.default-icon {
+  box-shadow: 0 0 0 3px color-mix(in oklch, oklch(0.7 0 0) 55%, transparent);
+}
+
+.score-glow {
+  display: inline-block;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.4rem;
+  box-shadow: 0 0 12px 2px color-mix(in oklch, var(--primary) 45%, transparent);
+  background: color-mix(in oklch, var(--accent) 70%, white);
+}
+
+.score-low {
+  display: inline-block;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.4rem;
+  color: var(--destructive);
+  background: color-mix(in oklch, var(--destructive) 14%, white);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--destructive) 55%, transparent);
+}
+
+@keyframes score-full {
+  0%, 100% {
+    background: color-mix(in oklch, var(--accent) 75%, white);
+    box-shadow: 0 0 0 2px var(--primary), 0 0 14px 3px color-mix(in oklch, var(--gold) 70%, transparent);
+  }
+  50% {
+    background: color-mix(in oklch, var(--warning-soft) 80%, white);
+    box-shadow: 0 0 0 3px var(--chart-4), 0 0 18px 4px color-mix(in oklch, var(--chart-3) 55%, transparent);
+  }
+}
+
+.score-full {
+  display: inline-block;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.4rem;
+  color: var(--foreground);
+  animation: score-full 0.9s ease-in-out infinite;
+}
+
+@keyframes first-aura {
+  0%, 100% {
+    background: color-mix(in oklch, var(--accent) 45%, white);
+    box-shadow: 0 0 0 2px var(--primary), 0 0 8px 2px color-mix(in oklch, var(--primary) 30%, transparent);
+  }
+  50% {
+    background: color-mix(in oklch, var(--accent) 90%, white);
+    box-shadow: 0 0 0 4px var(--primary), 0 0 20px 6px color-mix(in oklch, var(--primary) 55%, transparent);
+  }
+}
+
+.first-aura {
+  display: inline-block;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.5rem;
+  animation: first-aura 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-open,
+  .pass-line,
+  .rank-rise,
+  .chart-draw,
+  .report-glow,
+  .score-full,
+  .first-aura {
+    animation: none;
+  }
+  .chart-draw {
+    stroke-dashoffset: 0;
+  }
+  .score-full {
+    background: color-mix(in oklch, var(--warning-soft) 80%, white);
+    box-shadow: 0 0 0 2px var(--primary), 0 0 12px 3px color-mix(in oklch, var(--gold) 60%, transparent);
+  }
+  .first-aura {
+    background: color-mix(in oklch, var(--accent) 80%, white);
+    box-shadow: 0 0 0 3px var(--primary), 0 0 12px 3px color-mix(in oklch, var(--primary) 40%, transparent);
+  }
+}
