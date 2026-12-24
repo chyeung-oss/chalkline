@@ -10,6 +10,8 @@ export const AI_KEY_MISSING = "The AI key is not set yet.";
 export type ClassworkKind = "mc" | "short" | "long";
 export type ClassworkMark = "right" | "wrong" | "partial";
 export type ClassworkDraftQuestion = { id: string; kind: ClassworkKind; image: string; answer: string };
+export const MC_CHOICES = ["A", "B", "C", "D"] as const;
+export type McChoice = (typeof MC_CHOICES)[number];
 
 export function emptyClassworkQuestion(): ClassworkDraftQuestion {
   return { id: crypto.randomUUID(), kind: "short", image: "", answer: "" };
@@ -36,6 +38,10 @@ export function removeClassworkQuestion(questions: ClassworkDraftQuestion[], ind
   if (!canRemoveClassworkQuestion(questions.length)) return questions;
   if (index < 0 || index >= questions.length) return questions;
   return questions.filter((_, itemIndex) => itemIndex !== index);
+}
+
+export function isMcChoice(value: string | null | undefined): value is McChoice {
+  return value === "A" || value === "B" || value === "C" || value === "D";
 }
 
 export function canPreviewClasswork(email: string | null | undefined): boolean {
@@ -101,7 +107,8 @@ export function classworkExportText(input: {
     lines.push(`Question ${question.position}`);
     if (question.image) lines.push("Question image: included");
     else if (question.prompt) lines.push(question.prompt);
-    lines.push(question.ink ? "Written work: image included" : `Your answer: ${question.response || "—"}`);
+    if (question.kind === "long") lines.push(question.ink ? "Written work: image included" : "Written work: —");
+    else lines.push(`Your answer: ${question.response || "—"}`);
     lines.push(`Result: ${classworkMarkWord(question.mark)}`);
     if (question.kind === "long") lines.push(`Step comments: ${question.note?.trim() || "—"}`);
     else if (question.note?.trim()) lines.push(`Comment: ${question.note.trim()}`);
@@ -117,6 +124,7 @@ export function classworkExportHtml(input: {
     kind: ClassworkKind;
     image?: string | null;
     ink?: string | null;
+    response?: string | null;
     mark: ClassworkMark | null;
     note: string | null;
   }>;
@@ -125,11 +133,14 @@ export function classworkExportHtml(input: {
     const comments = question.kind === "long"
       ? `<p>Step comments: ${escapeHtml(question.note?.trim() || "—")}</p>`
       : question.note?.trim() ? `<p>Comment: ${escapeHtml(question.note.trim())}</p>` : "";
+    const answer = question.kind === "long"
+      ? (question.ink ? `<p>Written work</p><img alt="Written work for question ${question.position}" src="${question.ink}" />` : `<p>Written work: —</p>`)
+      : `<p>Your answer: ${escapeHtml(question.response?.trim() || "—")}</p>`;
     return [
       `<section>`,
       `<h2>Question ${question.position}</h2>`,
       question.image ? `<p>Question</p><img alt="Question ${question.position}" src="${question.image}" />` : "",
-      question.ink ? `<p>Written work</p><img alt="Written work for question ${question.position}" src="${question.ink}" />` : `<p>Written work: —</p>`,
+      answer,
       `<p>Result: ${classworkMarkWord(question.mark)}</p>`,
       comments,
       `</section>`,

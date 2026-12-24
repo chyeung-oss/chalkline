@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { getClassworkAiStatus, getClassworkLive, listClasswork, markClassworkNow, saveClasswork, setClassworkMark } from "@/lib/classwork.functions";
-import { startClassworkQuestions, type ClassworkDraftQuestion, type ClassworkMark } from "@/lib/classwork";
+import { canOpenClassworkDoing, startClassworkQuestions, type ClassworkDraftQuestion, type ClassworkMark } from "@/lib/classwork";
+import { blockedClassworkPath } from "@/lib/classroom";
 import { useAppState } from "@/lib/app-state";
 import { ClassworkQuestions } from "@/components/classwork-questions";
 import { Empty, PageHeader, Section } from "@/components/portal";
@@ -15,7 +16,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 export const Route = createFileRoute("/_authenticated/classwork/")({
   beforeLoad: ({ context }) => {
-    if (context.role !== "teacher") throw redirect({ to: "/" });
+    if (context.role !== "teacher") {
+      throw redirect({ to: canOpenClassworkDoing(context.role, context.email) ? "/classwork/do" : blockedClassworkPath(context.role, context.email) });
+    }
   },
   head: () => ({ meta: [{ title: "Classwork, HLC Grading Portal" }, { name: "description", content: "Add classwork before a lesson and watch who has done it." }] }),
   component: ClassworkPage,
@@ -191,7 +194,7 @@ function ClassworkPage() {
                             <div className="space-y-2">
                               {student.answers.map((answer, index) => (
                                 <div key={answer.questionId} className="flex flex-wrap items-center gap-2">
-                                  <span>Q{index + 1}: {answer.mark ? `(${answer.mark})` : answer.ink ? "Handwritten" : "—"}{answer.note ? ` ${answer.note}` : ""}</span>
+                                  <span>Q{index + 1}: {answer.mark ? `(${answer.mark})` : answer.ink ? "Handwritten" : answer.response || "—"}{answer.note ? ` ${answer.note}` : ""}</span>
                                   {answer.ink ? <img src={answer.ink} alt={`Written work for question ${index + 1}`} className="h-16 rounded-md border" /> : null}
                                   {answer.answerId ? (
                                     <>

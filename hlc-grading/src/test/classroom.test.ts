@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CLASSROOM_TITLE, classworkHome, gradesHome } from "@/lib/classroom";
+import { CLASSROOM_TITLE, afterSignInPath, classworkHome, gradesHome, seesClassroomHome } from "@/lib/classroom";
 
 describe("classroom homepage", () => {
   it("uses the exact classroom title and the two area buttons", () => {
@@ -26,10 +26,25 @@ describe("classroom homepage", () => {
     const gradesNav = layout.slice(layout.indexOf('to: "/entry"'), layout.indexOf("My dashboard"));
     expect(gradesNav).not.toContain("Classwork");
     expect(layout).toContain("classworkArea");
-    expect(layout).toContain('navigate({ to: "/", replace: true })');
+    expect(layout).toContain("blockedClassworkPath");
+    expect(layout).toContain('navigate({ to: blockedClassworkPath(role, email), replace: true })');
     expect(readFileSync("src/routes/_authenticated/dashboard.tsx", "utf8")).not.toContain("Classwork");
     expect(readFileSync("src/routes/_authenticated/honors.tsx", "utf8")).not.toContain("Classwork");
     expect(readFileSync("src/routes/_authenticated/requiz.tsx", "utf8")).not.toContain("Classwork");
     expect(readFileSync("src/routes/_authenticated/entry.tsx", "utf8")).not.toContain("Classwork");
+  });
+
+  it("sends a real student straight to Grades and keeps the classroom homepage for the teacher and Math", () => {
+    expect(seesClassroomHome("teacher", "chyeung@hlc.edu.hk")).toBe(true);
+    expect(seesClassroomHome("student", "math@hlc.edu.hk")).toBe(true);
+    expect(seesClassroomHome("student", "1@hlc.edu.hk")).toBe(false);
+    expect(afterSignInPath("teacher", "chyeung@hlc.edu.hk")).toBe("/");
+    expect(afterSignInPath("student", "math@hlc.edu.hk")).toBe("/");
+    expect(afterSignInPath("student", "1@hlc.edu.hk")).toBe("/dashboard");
+    const home = readFileSync("src/routes/index.tsx", "utf8");
+    expect(home).toContain("seesClassroomHome");
+    expect(home).toContain("afterSignInPath");
+    expect(readFileSync("src/routes/auth.tsx", "utf8")).toContain("afterSignInPath");
+    expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("blockedClassworkPath");
   });
 });

@@ -41,22 +41,25 @@ describe("classwork", () => {
     const text = classworkExportText({
       title: "Lesson 1",
       questions: [
-        { position: 1, kind: "mc", prompt: "Question image", response: "Handwritten", mark: "right", note: null, image: "data:image/jpeg;base64,qq", ink: "data:image/png;base64,aa" },
+        { position: 1, kind: "mc", prompt: "Question image", response: "A", mark: "right", note: null, image: "data:image/jpeg;base64,qq", ink: null },
         { position: 2, kind: "long", prompt: "Question image", response: "Handwritten", mark: "partial", note: "Used even numbers. Missed the final line.", image: "data:image/jpeg;base64,ww", ink: "data:image/png;base64,bb" },
       ],
     });
     expect(text).toContain("Question 1");
-    expect(text).toContain("Written work: image included");
+    expect(text).toContain("Your answer: A");
     expect(text).toContain("Result: Right");
     expect(text).toContain("Question 2");
+    expect(text).toContain("Written work: image included");
     expect(text).toContain("Result: Partial");
     expect(text).toContain("Step comments: Used even numbers. Missed the final line.");
     const html = classworkExportHtml({
       title: "Lesson 1",
       questions: [
-        { position: 1, kind: "long", image: "data:image/jpeg;base64,qq", ink: "data:image/png;base64,aa", mark: "partial", note: "Missed the final line." },
+        { position: 1, kind: "mc", image: "data:image/jpeg;base64,qq", response: "A", mark: "right", note: null },
+        { position: 2, kind: "long", image: "data:image/jpeg;base64,ww", ink: "data:image/png;base64,aa", mark: "partial", note: "Missed the final line." },
       ],
     });
+    expect(html).toContain("Your answer: A");
     expect(html).toContain("data:image/png;base64,aa");
     expect(html).toContain("Result: Partial");
     expect(html).toContain("Step comments: Missed the final line.");
@@ -85,7 +88,12 @@ describe("classwork", () => {
     expect(readFileSync("src/routes/_authenticated/classwork/index.tsx", "utf8")).not.toContain("aria-label={`Question ${index + 1}`}");
     expect(readFileSync("src/components/classwork-questions.tsx", "utf8")).not.toContain("aria-label={`Question ${index + 1}`}");
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("WritingPad");
-    expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).not.toContain("<Textarea value={draft");
+    expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("McChoices");
+    expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("ShortAnswer");
+    expect(readFileSync("src/components/writing-pad.tsx", "utf8")).toContain("Undo");
+    expect(readFileSync("src/components/writing-pad.tsx", "utf8")).toContain("Erase");
+    expect(readFileSync("src/components/math-keyboard.tsx", "utf8")).toContain("Square root");
+    expect(readFileSync("src/components/math-keyboard.tsx", "utf8")).toContain("Power");
   });
 
   it("lets the teacher and the later student page look back at previous classwork", () => {
