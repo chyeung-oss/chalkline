@@ -10,6 +10,8 @@ import { AppStateProvider, useAppState } from "@/lib/app-state";
 import { getRoster, listClasses, recordStudentVisit } from "@/lib/grading.functions";
 import { PortraitSetup, useOwnPortrait } from "@/components/student-portrait";
 import { studentMustSetPortrait } from "@/lib/portrait-gate";
+import { canOpenClassworkDoing } from "@/lib/classwork";
+import { CLASSROOM_TITLE } from "@/lib/classroom";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -67,22 +69,34 @@ function Shell() {
 
   const portrait = useOwnPortrait();
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const teacherOnlyPath = path === "/entry" || path.startsWith("/classes/") || path === "/classwork";
-  const classworkDoingPath = path === "/classwork/do";
+  const classworkArea = path === "/classwork" || path.startsWith("/classwork/");
+  const teacherOnlyPath = path === "/entry" || path.startsWith("/classes/");
   const visitFn = useServerFn(recordStudentVisit);
   useEffect(() => {
     if (role !== "teacher" && teacherOnlyPath) navigate({ to: "/dashboard", replace: true });
-    if (classworkDoingPath && role !== "teacher" && email.trim().toLowerCase() !== "math@hlc.edu.hk") navigate({ to: "/dashboard", replace: true });
-  }, [role, teacherOnlyPath, classworkDoingPath, email, navigate]);
+    if (!classworkArea) return;
+    if (!canOpenClassworkDoing(role, email)) {
+      navigate({ to: "/", replace: true });
+      return;
+    }
+    if (path === "/classwork" && role !== "teacher") navigate({ to: "/classwork/do", search: { set: undefined }, replace: true });
+  }, [role, teacherOnlyPath, classworkArea, path, email, navigate]);
   useEffect(() => {
     if (role !== "student") return;
     void visitFn().catch(() => undefined);
   }, [role, path, visitFn]);
 
-  const links = role === "teacher"
+  const links = classworkArea
+    ? (role === "teacher"
+      ? [
+          { to: "/classwork", label: "Classwork" },
+        ]
+      : [
+          { to: "/classwork/do", label: "Classwork" },
+        ])
+    : role === "teacher"
     ? [
         { to: "/entry", label: "Data Entry" },
-        { to: "/classwork", label: "Classwork" },
         { to: "/dashboard", label: "Dashboard" },
         { to: "/honors", label: "Honors" },
         { to: "/requiz", label: "Quizzes" },
@@ -101,7 +115,7 @@ function Shell() {
       <div className="min-h-screen">
         <header className="border-b bg-card">
           <div className="mx-auto flex min-h-14 max-w-7xl items-center justify-between px-6 py-2">
-            <span className="font-serif text-lg font-semibold text-primary">HLC Grading</span>
+            <span className="font-serif text-lg font-semibold text-primary">{classworkArea ? "Classwork" : "HLC Grading"}</span>
             <Button variant="ghost" size="sm" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
           </div>
         </header>
@@ -115,7 +129,7 @@ function Shell() {
       <div className="min-h-screen">
         <header className="border-b bg-card">
           <div className="mx-auto flex min-h-14 max-w-7xl items-center justify-between px-6 py-2">
-            <span className="font-serif text-lg font-semibold text-primary">HLC Grading</span>
+            <span className="font-serif text-lg font-semibold text-primary">{classworkArea ? "Classwork" : "HLC Grading"}</span>
             <Button variant="ghost" size="sm" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
           </div>
         </header>
@@ -130,7 +144,7 @@ function Shell() {
     <div className="min-h-screen">
       <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur">
         <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-6 py-2">
-          <Link to="/" className="inline-flex min-h-11 shrink-0 items-center font-serif text-lg font-semibold text-primary">HLC Grading</Link>
+          <Link to="/" className="inline-flex min-h-11 shrink-0 items-center font-serif text-lg font-semibold text-primary">{classworkArea ? CLASSROOM_TITLE : "HLC Grading"}</Link>
           <nav className="flex flex-wrap items-center gap-1">
             {links.map((l) => (
               <Link key={l.to} to={l.to} className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -148,7 +162,7 @@ function Shell() {
             <Button variant="ghost" size="sm" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
           </div>
         </div>
-        {role === "teacher" && classId && (
+        {role === "teacher" && classId && !classworkArea && (
           <div className={previewStudentId ? "border-t bg-warning-soft" : "border-t bg-muted/60"}>
             <div className="mx-auto flex min-h-10 max-w-7xl flex-wrap items-center gap-3 px-6 py-2 text-sm">
               {previewStudentId ? <Eye className="size-4" /> : <EyeOff className="size-4 text-muted-foreground" />}

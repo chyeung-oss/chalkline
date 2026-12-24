@@ -8,12 +8,14 @@ describe("classwork", () => {
     expect(canOpenClassworkDoing("student", "math@hlc.edu.hk")).toBe(true);
     expect(canOpenClassworkDoing("student", "1@hlc.edu.hk")).toBe(false);
     const layout = readFileSync("src/routes/_authenticated/route.tsx", "utf8");
-    const studentLinks = layout.slice(layout.lastIndexOf(": ["));
+    const studentStart = layout.indexOf('{ to: "/dashboard", label: "My dashboard" }');
+    const studentLinks = layout.slice(studentStart, layout.indexOf('{ to: "/requiz", label: "Quizzes" }', studentStart) + 40);
     expect(layout).toContain('{ to: "/classwork", label: "Classwork" }');
     expect(studentLinks).toContain("My dashboard");
     expect(studentLinks).not.toContain("Classwork");
     expect(readFileSync("src/routes/_authenticated/classwork/index.tsx", "utf8")).toContain('role !== "teacher"');
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("canOpenClassworkDoing");
+    expect(readFileSync("src/routes/index.tsx", "utf8")).toContain("classworkHome");
   });
 
   it("marks a student idle after 3 minutes with no tap or typing", () => {
