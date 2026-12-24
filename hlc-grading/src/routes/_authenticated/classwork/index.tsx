@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 export const Route = createFileRoute("/_authenticated/classwork/")({
   beforeLoad: ({ context }) => {
-    if (context.role !== "teacher") throw redirect({ to: "/dashboard" });
+    if (context.role !== "teacher") throw redirect({ to: "/" });
   },
   head: () => ({ meta: [{ title: "Classwork, HLC Grading Portal" }, { name: "description", content: "Add classwork before a lesson and watch who has done it." }] }),
   component: ClassworkPage,

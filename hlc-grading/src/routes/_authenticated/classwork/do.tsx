@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 export const Route = createFileRoute("/_authenticated/classwork/do")({
   validateSearch: (search: Record<string, unknown>) => ({ set: typeof search["set"] === "string" ? search["set"] : undefined }),
   beforeLoad: ({ context }) => {
-    if (!canOpenClassworkDoing(context.role, context.email)) throw redirect({ to: "/dashboard" });
+    if (!canOpenClassworkDoing(context.role, context.email)) throw redirect({ to: "/" });
   },
   head: () => ({ meta: [{ title: "Classwork, HLC Grading Portal" }, { name: "description", content: "Do the classwork for this lesson." }] }),
   component: ClassworkDoingPage,
