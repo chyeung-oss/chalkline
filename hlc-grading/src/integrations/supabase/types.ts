@@ -55,9 +55,9 @@ export type Database = {
         Relationships: [{ foreignKeyName: "classwork_sets_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] }];
       };
       classwork_questions: {
-        Row: { choices: Json | null; id: string; kind: string; position: number; prompt: string; set_id: string };
-        Insert: { choices?: Json | null; id?: string; kind: string; position: number; prompt: string; set_id: string };
-        Update: { choices?: Json | null; id?: string; kind?: string; position?: number; prompt?: string; set_id?: string };
+        Row: { choices: Json | null; id: string; image: string | null; kind: string; position: number; prompt: string; set_id: string };
+        Insert: { choices?: Json | null; id?: string; image?: string | null; kind: string; position: number; prompt: string; set_id: string };
+        Update: { choices?: Json | null; id?: string; image?: string | null; kind?: string; position?: number; prompt?: string; set_id?: string };
         Relationships: [{ foreignKeyName: "classwork_questions_set_id_fkey"; columns: ["set_id"]; isOneToOne: false; referencedRelation: "classwork_sets"; referencedColumns: ["id"] }];
       };
       classwork_keys: {
@@ -76,9 +76,9 @@ export type Database = {
         ];
       };
       classwork_answers: {
-        Row: { attempt_id: string; id: string; mark: string | null; mark_note: string | null; marked_at: string | null; marked_by: string | null; question_id: string; response: string };
-        Insert: { attempt_id: string; id?: string; mark?: string | null; mark_note?: string | null; marked_at?: string | null; marked_by?: string | null; question_id: string; response?: string };
-        Update: { attempt_id?: string; id?: string; mark?: string | null; mark_note?: string | null; marked_at?: string | null; marked_by?: string | null; question_id?: string; response?: string };
+        Row: { attempt_id: string; id: string; ink: string | null; mark: string | null; mark_note: string | null; marked_at: string | null; marked_by: string | null; question_id: string; response: string };
+        Insert: { attempt_id: string; id?: string; ink?: string | null; mark?: string | null; mark_note?: string | null; marked_at?: string | null; marked_by?: string | null; question_id: string; response?: string };
+        Update: { attempt_id?: string; id?: string; ink?: string | null; mark?: string | null; mark_note?: string | null; marked_at?: string | null; marked_by?: string | null; question_id?: string; response?: string };
         Relationships: [
           { foreignKeyName: "classwork_answers_attempt_id_fkey"; columns: ["attempt_id"]; isOneToOne: false; referencedRelation: "classwork_attempts"; referencedColumns: ["id"] },
           { foreignKeyName: "classwork_answers_question_id_fkey"; columns: ["question_id"]; isOneToOne: false; referencedRelation: "classwork_questions"; referencedColumns: ["id"] },
@@ -97,7 +97,7 @@ export type Database = {
       paper_stats: { Args: { p_class_id: string }; Returns: Json };
       touch_last_seen: { Args: Record<PropertyKey, never>; Returns: string | null };
       apply_classwork_ai_mark: { Args: { p_answer_id: string; p_mark: string; p_note: string }; Returns: undefined };
-      classwork_marking_rows: { Args: { p_attempt_id: string }; Returns: { answer: string; answer_id: string | null; choices: Json | null; kind: string; marked_by: string | null; prompt: string; question_id: string; response: string | null }[] };
+      classwork_marking_rows: { Args: { p_attempt_id: string }; Returns: { answer: string; answer_id: string | null; choices: Json | null; image: string | null; ink: string | null; kind: string; marked_by: string | null; prompt: string; question_id: string; response: string | null }[] };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
