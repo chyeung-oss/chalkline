@@ -45,6 +45,8 @@ describe("classroom homepage", () => {
     expect(home).toContain("seesClassroomHome");
     expect(home).toContain("afterSignInPath");
     expect(readFileSync("src/routes/auth.tsx", "utf8")).toContain("afterSignInPath");
+    expect(readFileSync("src/routes/auth.tsx", "utf8")).toContain("2026-2027 Mathematics");
+    expect(readFileSync("src/routes/auth.tsx", "utf8")).not.toContain("S4A 2026-2028 DSE Mathematics");
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("blockedClassworkPath");
   });
 });
