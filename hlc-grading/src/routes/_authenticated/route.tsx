@@ -67,11 +67,13 @@ function Shell() {
 
   const portrait = useOwnPortrait();
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const teacherOnlyPath = path === "/entry" || path.startsWith("/classes/");
+  const teacherOnlyPath = path === "/entry" || path.startsWith("/classes/") || path === "/classwork";
+  const classworkDoingPath = path === "/classwork/do";
   const visitFn = useServerFn(recordStudentVisit);
   useEffect(() => {
     if (role !== "teacher" && teacherOnlyPath) navigate({ to: "/dashboard", replace: true });
-  }, [role, teacherOnlyPath, navigate]);
+    if (classworkDoingPath && role !== "teacher" && email.trim().toLowerCase() !== "math@hlc.edu.hk") navigate({ to: "/dashboard", replace: true });
+  }, [role, teacherOnlyPath, classworkDoingPath, email, navigate]);
   useEffect(() => {
     if (role !== "student") return;
     void visitFn().catch(() => undefined);
@@ -80,6 +82,7 @@ function Shell() {
   const links = role === "teacher"
     ? [
         { to: "/entry", label: "Data Entry" },
+        { to: "/classwork", label: "Classwork" },
         { to: "/dashboard", label: "Dashboard" },
         { to: "/honors", label: "Honors" },
         { to: "/requiz", label: "Quizzes" },
