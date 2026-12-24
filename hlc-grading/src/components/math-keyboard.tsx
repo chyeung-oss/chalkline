@@ -22,38 +22,41 @@ const KEYS = [
   { label: "(", insert: "(" },
   { label: ")", insert: ")" },
   { label: "√", insert: "√" },
-  { label: "^", insert: "^" },
   { label: "²", insert: "²" },
   { label: "³", insert: "³" },
   { label: "/", insert: "/" },
   { label: "π", insert: "π" },
 ] as const;
 
-const SHORTCUTS = [
-  { label: "Power", insert: "^" },
-  { label: "Square root", insert: "√" },
-  { label: "Square", insert: "²" },
-  { label: "Cube", insert: "³" },
-] as const;
-
 export function MathKeyboard({
   disabled,
+  powerOn,
   onInsert,
   onDelete,
+  onPower,
 }: {
   disabled: boolean;
+  powerOn: boolean;
   onInsert: (text: string) => void;
   onDelete: () => void;
+  onPower: () => void;
 }) {
   return (
     <div className="mt-3 space-y-2 rounded-md border bg-secondary/60 p-3" aria-label="Math keyboard">
       <p className="text-sm text-muted-foreground">Math keyboard</p>
       <div className="flex flex-wrap gap-2">
-        {SHORTCUTS.map((shortcut) => (
-          <Button key={shortcut.label} type="button" variant="outline" className="min-h-11" disabled={disabled} onClick={() => onInsert(shortcut.insert)}>
-            {shortcut.label}
-          </Button>
-        ))}
+        <Button type="button" variant={powerOn ? "default" : "outline"} className="min-h-11" aria-pressed={powerOn} disabled={disabled} onClick={onPower}>
+          Power
+        </Button>
+        <Button type="button" variant="outline" className="min-h-11" disabled={disabled} onClick={() => onInsert("√")}>
+          Square root
+        </Button>
+        <Button type="button" variant="outline" className="min-h-11" disabled={disabled} onClick={() => onInsert("²")}>
+          Square
+        </Button>
+        <Button type="button" variant="outline" className="min-h-11" disabled={disabled} onClick={() => onInsert("³")}>
+          Cube
+        </Button>
         <Button type="button" variant="outline" className="min-h-11" disabled={disabled} onClick={onDelete}>
           Delete
         </Button>

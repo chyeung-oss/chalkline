@@ -1,7 +1,7 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { MathKeyboard } from "@/components/math-keyboard";
 import { Textarea } from "@/components/ui/textarea";
-import { deleteMathText, insertMathText } from "@/lib/math-insert";
+import { applyTypedPower, deleteMathText, insertMathText, isDigitText, toSuperscript } from "@/lib/math-insert";
 
 export function ShortAnswer({
   value,
@@ -13,6 +13,7 @@ export function ShortAnswer({
   onChange: (value: string) => void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
+  const [powerOn, setPowerOn] = useState(false);
 
   function apply(next: { value: string; caret: number }) {
     onChange(next.value);
@@ -31,8 +32,10 @@ export function ShortAnswer({
   }
 
   function insert(text: string) {
+    const nextText = powerOn ? toSuperscript(text) : text;
     const { start, end } = caret();
-    apply(insertMathText(value, text, start, end));
+    apply(insertMathText(value, nextText, start, end));
+    if (powerOn && !isDigitText(text)) setPowerOn(false);
   }
 
   function remove() {
@@ -49,9 +52,23 @@ export function ShortAnswer({
         aria-label="Type the answer"
         placeholder="Type the answer"
         className="min-h-24"
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          if (!powerOn) {
+            onChange(event.target.value);
+            return;
+          }
+          const typed = applyTypedPower(value, event.target.value);
+          onChange(typed.value);
+          setPowerOn(typed.stay);
+        }}
       />
-      <MathKeyboard disabled={disabled} onInsert={insert} onDelete={remove} />
+      <MathKeyboard
+        disabled={disabled}
+        powerOn={powerOn}
+        onInsert={insert}
+        onDelete={remove}
+        onPower={() => setPowerOn((current) => !current)}
+      />
     </div>
   );
 }
