@@ -6,6 +6,8 @@ import {
   AI_KEY_MISSING,
   canOpenClassworkDoing,
   canPreviewClasswork,
+  CLASSWORK_QUESTION_MAX,
+  CLASSWORK_QUESTION_MIN,
   classworkIdle,
   classworkResult,
   grokApiKey,
@@ -59,7 +61,7 @@ export const saveClasswork = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({
     classId: z.string().uuid(),
     title: z.string().trim().min(1).max(80),
-    questions: z.array(questionInput).min(1).max(8),
+    questions: z.array(questionInput).min(CLASSWORK_QUESTION_MIN).max(CLASSWORK_QUESTION_MAX),
   }).parse(d))
   .handler(async ({ context, data }) => {
     mustTeach(context);

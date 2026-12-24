@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { AI_KEY_MISSING, canOpenClassworkDoing, classworkExportHtml, classworkExportText, classworkIdle, classworkResult, grokApiKey, parseGrokMark } from "@/lib/classwork";
+import { addClassworkQuestion, AI_KEY_MISSING, canAddClassworkQuestion, canOpenClassworkDoing, canRemoveClassworkQuestion, CLASSWORK_QUESTION_MAX, CLASSWORK_QUESTION_MIN, CLASSWORK_QUESTION_START, classworkExportHtml, classworkExportText, classworkIdle, classworkResult, grokApiKey, parseGrokMark, removeClassworkQuestion, startClassworkQuestions } from "@/lib/classwork";
 import { coalescedClients, inkPoint, inkPoints, predictedClients } from "@/lib/ink";
 
 describe("classwork", () => {
@@ -80,8 +80,10 @@ describe("classwork", () => {
     expect(ink).toContain("getPredictedEvents");
     expect(move).not.toContain("onInk");
     expect(move).not.toContain("setDraft");
-    expect(readFileSync("src/routes/_authenticated/classwork/index.tsx", "utf8")).toContain("Question image");
+    expect(readFileSync("src/routes/_authenticated/classwork/index.tsx", "utf8")).toContain("ClassworkQuestions");
+    expect(readFileSync("src/components/classwork-questions.tsx", "utf8")).toContain("Question image");
     expect(readFileSync("src/routes/_authenticated/classwork/index.tsx", "utf8")).not.toContain("aria-label={`Question ${index + 1}`}");
+    expect(readFileSync("src/components/classwork-questions.tsx", "utf8")).not.toContain("aria-label={`Question ${index + 1}`}");
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("WritingPad");
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).not.toContain("<Textarea value={draft");
   });
@@ -91,6 +93,33 @@ describe("classwork", () => {
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("Previous classwork");
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("Export result");
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("Step comments:");
+  });
+
+  it("starts classwork with one question and keeps at least one", () => {
+    expect(CLASSWORK_QUESTION_START).toBe(1);
+    expect(CLASSWORK_QUESTION_MIN).toBe(1);
+    expect(startClassworkQuestions()).toHaveLength(1);
+    const one = startClassworkQuestions();
+    expect(canRemoveClassworkQuestion(one.length)).toBe(false);
+    expect(removeClassworkQuestion(one, 0)).toHaveLength(1);
+    const two = addClassworkQuestion(one);
+    expect(two).toHaveLength(2);
+    expect(canRemoveClassworkQuestion(two.length)).toBe(true);
+    expect(removeClassworkQuestion(two, 1)).toHaveLength(1);
+    let many = startClassworkQuestions();
+    while (canAddClassworkQuestion(many.length)) many = addClassworkQuestion(many);
+    expect(many).toHaveLength(CLASSWORK_QUESTION_MAX);
+    expect(addClassworkQuestion(many)).toHaveLength(CLASSWORK_QUESTION_MAX);
+    const page = readFileSync("src/routes/_authenticated/classwork/index.tsx", "utf8");
+    const form = readFileSync("src/components/classwork-questions.tsx", "utf8");
+    expect(page).toContain("startClassworkQuestions");
+    expect(page).not.toContain("CLASSWORK_QUESTION_COUNT");
+    expect(form).toContain("Add question");
+    expect(form).toContain("Delete question");
+    expect(form).toContain("min-h-11");
+    expect(readFileSync("src/lib/classwork.ts", "utf8")).not.toContain("CLASSWORK_QUESTION_COUNT");
+    expect(readFileSync("src/lib/classwork.functions.ts", "utf8")).toContain("CLASSWORK_QUESTION_MIN");
+    expect(readFileSync("src/lib/classwork.functions.ts", "utf8")).toContain("CLASSWORK_QUESTION_MAX");
   });
 
   it("marks with Grok and does not write scores", () => {

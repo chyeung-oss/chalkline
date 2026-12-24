@@ -1,12 +1,42 @@
 import { ICON_TESTER_EMAIL } from "@/lib/portrait-gate";
 
 export const CLASSWORK_IDLE_MS = 3 * 60 * 1000;
-export const CLASSWORK_QUESTION_COUNT = 5;
+export const CLASSWORK_QUESTION_START = 1;
+export const CLASSWORK_QUESTION_MIN = 1;
+export const CLASSWORK_QUESTION_MAX = 8;
 export const CLASSWORK_PREVIEW_EMAIL = ICON_TESTER_EMAIL;
 export const AI_KEY_MISSING = "The AI key is not set yet.";
 
 export type ClassworkKind = "mc" | "short" | "long";
 export type ClassworkMark = "right" | "wrong" | "partial";
+export type ClassworkDraftQuestion = { id: string; kind: ClassworkKind; image: string; answer: string };
+
+export function emptyClassworkQuestion(): ClassworkDraftQuestion {
+  return { id: crypto.randomUUID(), kind: "short", image: "", answer: "" };
+}
+
+export function startClassworkQuestions(): ClassworkDraftQuestion[] {
+  return Array.from({ length: CLASSWORK_QUESTION_START }, emptyClassworkQuestion);
+}
+
+export function canAddClassworkQuestion(count: number): boolean {
+  return count < CLASSWORK_QUESTION_MAX;
+}
+
+export function canRemoveClassworkQuestion(count: number): boolean {
+  return count > CLASSWORK_QUESTION_MIN;
+}
+
+export function addClassworkQuestion(questions: ClassworkDraftQuestion[]): ClassworkDraftQuestion[] {
+  if (!canAddClassworkQuestion(questions.length)) return questions;
+  return [...questions, emptyClassworkQuestion()];
+}
+
+export function removeClassworkQuestion(questions: ClassworkDraftQuestion[], index: number): ClassworkDraftQuestion[] {
+  if (!canRemoveClassworkQuestion(questions.length)) return questions;
+  if (index < 0 || index >= questions.length) return questions;
+  return questions.filter((_, itemIndex) => itemIndex !== index);
+}
 
 export function canPreviewClasswork(email: string | null | undefined): boolean {
   return (email ?? "").trim().toLowerCase() === CLASSWORK_PREVIEW_EMAIL;
