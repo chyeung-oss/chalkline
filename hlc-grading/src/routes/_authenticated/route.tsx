@@ -1,5 +1,5 @@
 import { createFileRoute, getRouteApi, Link, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Eye, EyeOff, LogOut } from "lucide-react";
@@ -9,7 +9,7 @@ import { markUnknownAccount } from "@/lib/unknown-account";
 import { AppStateProvider, useAppState } from "@/lib/app-state";
 import { getRoster, listClasses, recordStudentVisit } from "@/lib/grading.functions";
 import { PortraitSetup, useOwnPortrait } from "@/components/student-portrait";
-import { clearPortraitAskSkip, portraitAskSkipped, skipPortraitAsk, studentShouldSeePortraitAsk } from "@/lib/portrait-gate";
+import { studentMustSetPortrait } from "@/lib/portrait-gate";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -59,7 +59,6 @@ function Shell() {
   }, [classes.data, classId, setClassId]);
 
   async function signOut() {
-    clearPortraitAskSkip(sessionStorage);
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();
@@ -67,7 +66,6 @@ function Shell() {
   }
 
   const portrait = useOwnPortrait();
-  const [skippedAsk, setSkippedAsk] = useState(() => portraitAskSkipped(typeof sessionStorage === "undefined" ? null : sessionStorage));
   const path = useRouterState({ select: (s) => s.location.pathname });
   const teacherOnlyPath = path === "/entry" || path.startsWith("/classes/");
   const visitFn = useServerFn(recordStudentVisit);
@@ -109,7 +107,7 @@ function Shell() {
     );
   }
 
-  if (studentShouldSeePortraitAsk(role, portrait.data?.image, skippedAsk)) {
+  if (studentMustSetPortrait(role, portrait.data?.image, portrait.data?.status)) {
     return (
       <div className="min-h-screen">
         <header className="border-b bg-card">
@@ -119,10 +117,7 @@ function Shell() {
           </div>
         </header>
         <main className="student-play mx-auto max-w-7xl px-6 py-8">
-          <PortraitSetup onSkip={() => {
-            skipPortraitAsk(sessionStorage);
-            setSkippedAsk(true);
-          }} />
+          <PortraitSetup />
         </main>
       </div>
     );

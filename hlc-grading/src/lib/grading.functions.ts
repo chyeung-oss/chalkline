@@ -7,7 +7,7 @@ import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutco
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, listedPortraitNumbers, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
 import { deliverRequizMail } from "./google-auth";
 import { canReplacePortrait, portraitSaveImage } from "./portrait-gate";
-import { fitPortraitJpeg, portraitFilePath, portraitThumbJpeg, portraitThumbPath } from "./portrait";
+import { fitPortraitJpeg, portraitFilePath, portraitThumbPath } from "./portrait";
 import { GRADES, KINDS, compareClassRoster, computeWebsams, enteredMark, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
 
 type Caller = { email: string; appRole: unknown; emailVerified: boolean; google: boolean };
@@ -96,16 +96,16 @@ async function listedPortraitRows(context: { supabase: Parameters<typeof loadCla
   const variants = [...new Set(wanted.flatMap((number) => [number, number.toLowerCase(), number.toUpperCase()]))];
   const rows = await context.supabase.from("portraits").select("student_number,status,updated_at").in("student_number", variants);
   if (rows.error || !rows.data) return [];
-  return rows.data.filter((row) => row.status === "ready" && wanted.some((number) => number.toLowerCase() === row.student_number.toLowerCase()));
+  return rows.data.filter((row) => (row.status === "ready" || row.status === "pending") && wanted.some((number) => number.toLowerCase() === row.student_number.toLowerCase()));
 }
 
-/** Names and update times for the small board pictures. No image bytes. */
+/** Names and update times for the small board pictures. No image bytes. A pending photo is named, and its picture is not sent. */
 export const getListedPortraitIndex = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ classId: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
     const rows = await listedPortraitRows({ supabase: context.supabase, role: who(context).role }, data.classId);
-    return rows.map((row) => ({ studentNumber: row.student_number, updatedAt: row.updated_at }));
+    return rows.map((row) => ({ studentNumber: row.student_number, updatedAt: row.updated_at, status: row.status === "pending" ? "pending" as const : "ready" as const }));
   });
 
 /** One 32px portrait. The full private file is not sent for a board picture. */
@@ -115,7 +115,7 @@ export const getListedPortraitThumb = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const rows = await listedPortraitRows({ supabase: context.supabase, role: who(context).role }, data.classId);
     const row = rows.find((item) => item.student_number.toLowerCase() === data.studentNumber.toLowerCase() && item.updated_at === data.updatedAt);
-    if (!row) return null;
+    if (!row || row.status !== "ready") return null;
     const file = await context.supabase.storage.from("portraits").download(portraitThumbPath(row.student_number), { cacheNonce: row.updated_at });
     if (file.error || !file.data) return null;
     const bytes = new Uint8Array(await file.data.arrayBuffer());
@@ -141,31 +141,34 @@ async function readReadyPortrait(context: PortraitStore, studentNumber: string) 
   return { ok: true as const, image: Buffer.from(bytes).toString("base64"), updatedAt: row.data.updated_at };
 }
 
-/** Stores the camera photo as the icon. The photo is not sent to Pollinations and is not turned into a cartoon. */
+/** Stores the camera photo and leaves it pending until it is made into an AI icon. The photo is not sent to Pollinations and is not shown as the icon. */
 async function storeStudentPhoto(context: PortraitStore, image: string) {
   const id = who(context);
   if (id.role !== "student" || !id.studentNumber) throw new Error("Only a student can save a profile picture.");
   const existing = await context.supabase.from("portraits").select("status").eq("student_number", id.studentNumber).maybeSingle();
   if (existing.error) throw new Error("Could not save your picture.");
-  if (existing.data?.status === "ready" && !canReplacePortrait(context.email)) throw new Error("Your icon is already saved.");
+  if ((existing.data?.status === "ready" || existing.data?.status === "pending") && !canReplacePortrait(context.email)) throw new Error("Your icon is already saved.");
   const photo = fitPortraitJpeg(studentPhoto(image));
   if (!photo) throw new Error("Could not read that photo.");
-  const thumb = portraitThumbJpeg(photo);
-  if (!thumb) throw new Error("Could not store your picture.");
   const path = portraitFilePath(id.studentNumber);
   const stored = await context.supabase.storage.from("portraits").upload(path, photo, { upsert: true, contentType: "image/jpeg", cacheControl: "0" });
   if (stored.error) throw new Error("Could not store your picture.");
-  const storedThumb = await context.supabase.storage.from("portraits").upload(portraitThumbPath(id.studentNumber), thumb, { upsert: true, contentType: "image/jpeg", cacheControl: "3600" });
-  if (storedThumb.error) throw new Error("Could not store your picture.");
   const updatedAt = new Date().toISOString();
   const saved = await context.supabase.from("portraits").upsert({
     student_number: id.studentNumber,
     storage_path: path,
-    status: "ready",
+    status: "pending",
     updated_at: updatedAt,
   }, { onConflict: "student_number" });
   if (saved.error) throw new Error("Could not save your picture.");
-  return { ok: true as const, image: Buffer.from(photo).toString("base64"), updatedAt };
+  return { ok: true as const, image: null, status: "pending" as const, updatedAt };
+}
+
+async function readSavedPortrait(context: PortraitStore, studentNumber: string) {
+  const row = await context.supabase.from("portraits").select("storage_path,status,updated_at").eq("student_number", studentNumber).maybeSingle();
+  if (row.error || !row.data) return null;
+  if (row.data.status === "pending") return { ok: true as const, image: null, status: "pending" as const, updatedAt: row.data.updated_at };
+  return readReadyPortrait(context, studentNumber);
 }
 
 /**
@@ -181,7 +184,7 @@ export const generatePortrait = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => storeStudentPhoto(context, data.image));
 
-/** Saves the camera photo as the icon. The photo is not sent to Pollinations and is not turned into a cartoon. */
+/** Saves the camera photo. The photo stays hidden until it is made into an AI icon. Pollinations is not called. */
 export const savePortrait = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => ({ image: portraitSaveImage(d) }))
@@ -189,7 +192,7 @@ export const savePortrait = createServerFn({ method: "POST" })
     if (data.image) return storeStudentPhoto(context, data.image);
     const id = who(context);
     if (id.role !== "student" || !id.studentNumber) throw new Error("Only a student can save a profile picture.");
-    const saved = await readReadyPortrait(context, id.studentNumber);
+    const saved = await readSavedPortrait(context, id.studentNumber);
     if (!saved) throw new Error("Could not save your picture.");
     return saved;
   });

@@ -5,7 +5,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { studentSignInOptions } from "@/lib/google-auth";
 import { portalRoleFromUser } from "@/lib/scoring";
 import { takeUnknownAccount } from "@/lib/unknown-account";
-import { clearPortraitAskSkip } from "@/lib/portrait-gate";
 import { Button } from "@/components/ui/button";
 import { SignInArt } from "@/components/page-art";
 
@@ -27,7 +26,6 @@ function AuthPage() {
   const [denied, setDenied] = useState(false);
 
   useEffect(() => {
-    clearPortraitAskSkip(sessionStorage);
     if (takeUnknownAccount()) setDenied(true);
     let cancel = false;
     void supabase.auth.getUser().then(async ({ data }) => {

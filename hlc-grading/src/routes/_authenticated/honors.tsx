@@ -6,7 +6,7 @@ import { AssessmentName, Empty, PageHeader, RankBadge, Section, fmt, tableCls } 
 import { NonDataState, StudentPageHeading, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { paperGroup, visiblePapers } from "@/lib/paper-filter";
 import { KIND_LABEL, type Kind } from "@/lib/scoring";
-import { PortraitMark, boardPortrait, useListedPortraits, useOwnPortrait } from "@/components/student-portrait";
+import { PortraitMark, boardPortrait, useListedPortraits, useOwnPortrait, type BoardPicture } from "@/components/student-portrait";
 import { HonorsArt, HonorsEmptyArt } from "@/components/page-art";
 import { GuideNote } from "@/components/guide-note";
 import { HowToUse } from "@/components/how-to-use";
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/honors")({
 type Stat = { n: number; mean: number | null; sd: number | null; fail: number; absent: number };
 type Top = { rank: number; name: string; isMe?: boolean; pct?: number; studentNumber?: string | null };
 
-function Board({ rows, note, portraitFor, illustrated, play = false, glowFirst = false }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }[]; note?: string; portraitFor?: (row: { rank: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }) => { src: string; version: string } | null; illustrated?: boolean; play?: boolean; glowFirst?: boolean }) {
+function Board({ rows, note, portraitFor, illustrated, play = false, glowFirst = false }: { rows: { rank: number; name: string; sq: number; cq: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }[]; note?: string; portraitFor?: (row: { rank: number; isMe?: boolean; studentId?: string; studentNumber?: string | null }) => BoardPicture | null; illustrated?: boolean; play?: boolean; glowFirst?: boolean }) {
   const top = rows.filter((r) => r.rank <= 3);
   return (
     <div data-guide="leaderboard">
@@ -94,7 +94,7 @@ function PercentMark({ pct, play }: { pct: number; play: boolean }) {
   return <span className={cn("font-serif text-xl font-semibold", tone)}>{counted}</span>;
 }
 
-function QuizCards({ quizzes, portraitFor, glowFirst = false, play = false }: { quizzes: { id: string; title: string; kind: Kind; stats: Stat; top3: Top[] }[]; portraitFor?: (place: Top) => { src: string; version: string } | null; glowFirst?: boolean; play?: boolean }) {
+function QuizCards({ quizzes, portraitFor, glowFirst = false, play = false }: { quizzes: { id: string; title: string; kind: Kind; stats: Stat; top3: Top[] }[]; portraitFor?: (place: Top) => BoardPicture | null; glowFirst?: boolean; play?: boolean }) {
   if (quizzes.length === 0) return <Empty>No quizzes yet.</Empty>;
   return (
     <div className="grid gap-4 lg:grid-cols-2">

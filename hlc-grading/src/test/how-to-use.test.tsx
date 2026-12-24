@@ -48,7 +48,7 @@ describe("How to use", () => {
     const honors = show("student", "honors");
     fireEvent.click(screen.getByRole("button", { name: "How to use" }));
     expect(screen.getByText("This page is the quizzes leaderboard. The heading is Quizzes leaderboard. You see the top three names. Each name has a Chapter count and a Section count. You see names for the top places. You do not see their scores.")).toBeInTheDocument();
-    expect(screen.getByText("A small cartoon, 32px, sits beside a name here when that student has a profile photo. A student with no icon shows a gray HLC icon and No icon yet.")).toBeInTheDocument();
+    expect(screen.getByText("A small cartoon, 32px, sits beside a name here when that student has an AI icon. A saved photo that is not an icon yet says Verification in process. A student with no photo shows a gray HLC icon and No icon yet.")).toBeInTheDocument();
     honors.unmount();
     show("student", "quizzes");
     fireEvent.click(screen.getByRole("button", { name: "How to use" }));
@@ -67,9 +67,10 @@ describe("How to use", () => {
     expect(text).toContain("Not yet available");
     expect(text).toContain("You just need to get 50% for your exam to pass!");
     expect(text).toContain("You do not see Daily performance.");
-    expect(text).toContain("That photo is your icon.");
+    expect(text).toContain("This photo will later be made into an AI icon.");
     expect(text).toContain("After it is saved, you cannot change it, and you are not asked again.");
-    expect(text).toContain("You can skip and continue.");
+    expect(text).toContain("Until that icon is ready, the page says Verification in process.");
+    expect(text).not.toContain("You can skip and continue.");
     expect(text).not.toContain("update in process");
   });
 });
