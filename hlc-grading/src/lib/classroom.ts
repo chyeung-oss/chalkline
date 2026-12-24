@@ -14,6 +14,19 @@ export function classworkHome(role: string, email: string | null | undefined): "
   return role === "teacher" ? "/classwork" : "/classwork/do";
 }
 
+/** Teacher and the Math tester still see Mr. Yeung's Classroom. A real student goes straight to Grades. */
+export function seesClassroomHome(role: string, email: string | null | undefined): boolean {
+  return canOpenClassworkDoing(role, email);
+}
+
+export function afterSignInPath(role: string, email: string | null | undefined): "/" | "/dashboard" {
+  return seesClassroomHome(role, email) ? "/" : "/dashboard";
+}
+
+export function blockedClassworkPath(role: string, email: string | null | undefined): "/" | "/dashboard" {
+  return seesClassroomHome(role, email) ? "/" : "/dashboard";
+}
+
 export function saveClassroomNext(area: ClassroomArea) {
   sessionStorage.setItem(CLASSROOM_NEXT_KEY, area);
 }

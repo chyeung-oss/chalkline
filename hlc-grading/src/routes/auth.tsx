@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { studentSignInOptions } from "@/lib/google-auth";
 import { portalRoleFromUser } from "@/lib/scoring";
 import { takeUnknownAccount } from "@/lib/unknown-account";
+import { afterSignInPath } from "@/lib/classroom";
 import { Button } from "@/components/ui/button";
 import { SignInArt } from "@/components/page-art";
 
@@ -30,12 +31,13 @@ function AuthPage() {
     let cancel = false;
     void supabase.auth.getUser().then(async ({ data }) => {
       if (cancel || !data.user) return;
-      if (portalRoleFromUser(data.user).role === "none") {
+      const identity = portalRoleFromUser(data.user);
+      if (identity.role === "none") {
         await supabase.auth.signOut();
         if (!cancel) setDenied(true);
         return;
       }
-      void navigate({ to: "/", replace: true });
+      void navigate({ to: afterSignInPath(identity.role, data.user.email), replace: true });
     });
     return () => {
       cancel = true;

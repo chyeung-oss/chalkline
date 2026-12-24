@@ -11,6 +11,7 @@ import {
   classworkIdle,
   classworkResult,
   grokApiKey,
+  isMcChoice,
   type ClassworkKind,
   type ClassworkMark,
 } from "@/lib/classwork";
@@ -275,7 +276,11 @@ export const saveClassworkAnswers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
     setId: z.string().uuid(),
-    answers: z.array(z.object({ questionId: z.string().uuid(), ink: z.string().max(900000) })),
+    answers: z.array(z.object({
+      questionId: z.string().uuid(),
+      response: z.string().max(4000).optional(),
+      ink: z.string().max(900000).optional(),
+    })),
     submit: z.boolean(),
   }).parse(d))
   .handler(async ({ context, data }) => {
@@ -291,12 +296,30 @@ export const saveClassworkAnswers = createServerFn({ method: "POST" })
       attempt = opened;
     }
     if (attempt.data?.submitted_at) throw new Error("That classwork is already done.");
+    const questions = await context.supabase.from("classwork_questions").select("id,kind").eq("set_id", data.setId);
+    if (questions.error) throw new Error("Could not save those answers.");
+    const kindById = new Map((questions.data ?? []).map((row) => [row.id, row.kind as ClassworkKind]));
     for (const answer of data.answers) {
+      const kind = kindById.get(answer.questionId);
+      if (!kind) throw new Error("Could not save those answers.");
+      const typed = (answer.response ?? "").trim();
+      const ink = answer.ink || null;
+      let response = "";
+      let storedInk: string | null = null;
+      if (kind === "mc") {
+        if (typed && !isMcChoice(typed)) throw new Error("Choose A, B, C, or D.");
+        response = typed;
+      } else if (kind === "short") {
+        response = typed;
+      } else {
+        storedInk = ink;
+        response = ink ? "Handwritten" : "";
+      }
       const saved = await context.supabase.from("classwork_answers").upsert({
         attempt_id: attempt.data!.id,
         question_id: answer.questionId,
-        response: answer.ink ? "Handwritten" : "",
-        ink: answer.ink || null,
+        response,
+        ink: storedInk,
       }, { onConflict: "attempt_id,question_id" });
       if (saved.error) throw new Error("Could not save those answers.");
     }

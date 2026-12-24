@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { portalRoleFromUser } from "@/lib/scoring";
 import { markUnknownAccount } from "@/lib/unknown-account";
-import { CLASSROOM_TITLE, classworkHome, gradesHome, saveClassroomNext, takeClassroomNext, type ClassroomArea } from "@/lib/classroom";
+import { CLASSROOM_TITLE, afterSignInPath, classworkHome, gradesHome, saveClassroomNext, seesClassroomHome, takeClassroomNext, type ClassroomArea } from "@/lib/classroom";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
@@ -38,6 +38,11 @@ function HomePage() {
         await supabase.auth.signOut();
         markUnknownAccount();
         if (!cancel) void navigate({ to: "/auth", replace: true });
+        return;
+      }
+      if (!seesClassroomHome(identity.role, data.user.email)) {
+        takeClassroomNext();
+        void navigate({ to: afterSignInPath(identity.role, data.user.email), replace: true });
         return;
       }
       const next = takeClassroomNext();
