@@ -3,6 +3,7 @@ import { HeadContent, Link, Outlet, Scripts, createRootRouteWithContext, useRout
 import { useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { clearPortraitAskSkip } from "@/lib/portrait-gate";
 import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
@@ -81,6 +82,7 @@ function RootComponent() {
   const router = useRouter();
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") clearPortraitAskSkip(sessionStorage);
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       // getUser() inside this callback waits on the same auth lock and the sign-in never finishes.
       setTimeout(() => {

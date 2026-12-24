@@ -8,7 +8,7 @@ export const PAGE_GUIDE: Record<GuidePage, { heading: string; steps: GuideStep[]
     heading: "How to use My dashboard",
     steps: [
       { title: "Welcome back", line: "The first line is Welcome back, then your name. You see your own marks. You do not see another student's score.", target: "welcome" },
-      { title: "Your profile photo", line: "Your profile photo sits on that same row, at the far right. If you have no icon yet, tap it to take a camera photo. That photo is your icon. After it is saved, you cannot change it. A student with no icon shows a gray HLC icon and No icon yet.", target: "profile-photo" },
+      { title: "Your profile photo", line: "Your profile photo sits on that same row, at the far right. If you have no icon yet, you are asked to take a camera photo each time you sign in. You can skip and continue. That photo is your icon. After it is saved, you cannot change it, and you are not asked again. A student with no icon shows a gray HLC icon and No icon yet.", target: "profile-photo" },
       { title: "The report card", line: "The page says The mark that will appear on the report card. That number is out of 200.", target: "report-card" },
       { title: "A1, A2, and A3", line: "A1, A2, and A3 are each out of 200. If A1 is missing, that box says Not yet available. If A3 is missing, that box says Not yet available.", target: "report-parts" },
       { title: "The pass line", line: "If you have not passed, the page says You just need to get 50% for your exam to pass! The number is the exam percentage you still need. It is at least 50%. If you have already passed, that line is not there. A short cheer stays.", target: "pass-line" },

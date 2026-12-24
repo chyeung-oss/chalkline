@@ -1,12 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { canReplacePortrait, canSetPortrait, portraitSaveImage, studentMustSetPortrait } from "@/lib/portrait-gate";
+import { canReplacePortrait, canSetPortrait, clearPortraitAskSkip, portraitAskSkipped, portraitSaveImage, skipPortraitAsk, studentMustSetPortrait, studentShouldSeePortraitAsk } from "@/lib/portrait-gate";
 
 describe("portrait gate", () => {
-  it("lets a student with no picture use the site", () => {
-    expect(studentMustSetPortrait("student", null)).toBe(false);
-    expect(studentMustSetPortrait("student", "")).toBe(false);
+  it("asks a student with no picture, and lets a skip continue", () => {
+    expect(studentMustSetPortrait("student", null)).toBe(true);
+    expect(studentMustSetPortrait("student", "")).toBe(true);
     expect(studentMustSetPortrait("student", "photo")).toBe(false);
+    expect(studentShouldSeePortraitAsk("student", null, false)).toBe(true);
+    expect(studentShouldSeePortraitAsk("student", null, true)).toBe(false);
+    expect(studentShouldSeePortraitAsk("student", "photo", false)).toBe(false);
   });
 
   it("lets a student take one photo, then keeps that icon", () => {
@@ -14,6 +17,21 @@ describe("portrait gate", () => {
     expect(canSetPortrait("student", "photo", "1@hlc.edu.hk")).toBe(false);
     expect(canSetPortrait("teacher", null, "chyeung@hlc.edu.hk")).toBe(false);
     expect(studentMustSetPortrait("teacher", null)).toBe(false);
+    expect(studentShouldSeePortraitAsk("teacher", null, false)).toBe(false);
+  });
+
+  it("asks again after the skip is cleared for the next login", () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value); },
+      removeItem: (key: string) => { store.delete(key); },
+    };
+    expect(portraitAskSkipped(storage)).toBe(false);
+    skipPortraitAsk(storage);
+    expect(portraitAskSkipped(storage)).toBe(true);
+    clearPortraitAskSkip(storage);
+    expect(portraitAskSkipped(storage)).toBe(false);
   });
 
   it("lets only the Math tester replace a saved icon", () => {

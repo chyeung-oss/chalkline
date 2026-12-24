@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paperScoreEffect } from "@/lib/paper-effect";
+import { paperScoreEffect, percentScoreEffect, rankingScoreEffect } from "@/lib/paper-effect";
 import { portraitStepPercent } from "@/lib/portrait-progress";
 
 describe("paper score effects", () => {
@@ -15,6 +15,18 @@ describe("paper score effects", () => {
     expect(paperScoreEffect({ kind: "SQ", absent: false, grade: null, score: 50, total: 100 })).toBeNull();
     expect(paperScoreEffect({ kind: "HW", absent: false, grade: "C", score: null, total: null })).toBe("low");
     expect(paperScoreEffect({ kind: "HW", absent: false, grade: "C+", score: null, total: null })).toBeNull();
+  });
+
+  it("uses the same glow and red rules for a report-card part out of 200 and a shown percentage", () => {
+    expect(rankingScoreEffect(180)).toBe("glow");
+    expect(rankingScoreEffect(200)).toBe("full");
+    expect(rankingScoreEffect(99.9)).toBe("low");
+    expect(rankingScoreEffect(100)).toBeNull();
+    expect(rankingScoreEffect(null)).toBeNull();
+    expect(percentScoreEffect(90)).toBe("glow");
+    expect(percentScoreEffect(100)).toBe("full");
+    expect(percentScoreEffect(49)).toBe("low");
+    expect(percentScoreEffect(50)).toBeNull();
   });
 
   it("does not glow or turn red for ABS, blank, or a missing mark", () => {

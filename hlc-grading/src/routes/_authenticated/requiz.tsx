@@ -312,7 +312,7 @@ function TeacherRequiz({ v }: { v: TeacherView }) {
   const allVisible = visibleKeys.length > 0 && visibleKeys.every((key) => picked.includes(key));
   const toggle = (key: string, on: boolean) => setPicked((current) => on ? [...new Set([...current, key])] : current.filter((item) => item !== key));
   return (
-    <div className="page-open space-y-6">
+    <div className="page-open student-play space-y-6">
       <PageHeader title="Quizzes" subtitle={`${v.cls.name} ${v.cls.term}. ${pending} pending. Email only the rows you select.`}
         actions={tab === "progress" ? <div className="flex items-center gap-2"><Switch id="done" checked={showDone} onCheckedChange={setShowDone} /><Label htmlFor="done">Show completed</Label></div> : undefined} />
       <QuizTabs tab={tab} onChange={setTab} />

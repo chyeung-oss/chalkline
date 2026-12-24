@@ -32,4 +32,19 @@ describe("copy column", () => {
     expect(written[0]).toBe("120.0\nNot yet available\n80.5");
     expect(written[0]).not.toContain("Ada");
   });
+
+  it("still copies the stored marks when the column is counting up or glowing", () => {
+    render(<CopyColumn label="Overall" values={["180.0", "90.0"]} shown={[<span key="a" className="score-glow">0.0</span>, <span key="b">0.0</span>]} />);
+    const column = screen.getByRole("group", { name: "Overall" });
+    expect(column.textContent).toContain("0.0");
+    const written: string[] = [];
+    fireEvent.copy(column, {
+      clipboardData: {
+        setData: (_type: string, value: string) => {
+          written.push(value);
+        },
+      },
+    });
+    expect(written).toEqual(["180.0\n90.0"]);
+  });
 });
