@@ -9,22 +9,29 @@ export async function markClassworkAnswer(input: {
   answer: string;
   response: string;
   choices?: string[] | null;
+  questionImage?: string | null;
+  ink?: string | null;
 }): Promise<{ mark: ClassworkMark; note: string } | null> {
   const key = grokApiKey();
   if (!key) return null;
   const steps = input.kind === "long"
     ? "Mark this long question by the marking steps. Award right if the steps are met, partial if some steps are met, and wrong if the steps are not met. In note, write the step comments."
-    : "Mark this answer at once. Use right or wrong.";
-  const prompt = [
+    : "Mark this handwritten answer at once. Use right or wrong.";
+  const text = [
     "You mark one classwork answer.",
     steps,
+    "The question is in the first image. The student's handwritten work is in the second image.",
     "Reply with JSON only: {\"mark\":\"right\"|\"wrong\"|\"partial\",\"note\":\"short reason or step comments\"}.",
     `Question type: ${input.kind}`,
-    `Question: ${input.prompt}`,
+    input.prompt ? `Question label: ${input.prompt}` : "",
     input.choices?.length ? `Choices: ${input.choices.join(" | ")}` : "",
-    `Answer or marking steps: ${input.answer}`,
-    `Student response: ${input.response}`,
+    `Answer or marking notes: ${input.answer}`,
+    input.response && !input.ink ? `Student response: ${input.response}` : "",
   ].filter(Boolean).join("\n");
+
+  const content: Array<Record<string, string>> = [{ type: "input_text", text }];
+  if (input.questionImage) content.push({ type: "input_image", image_url: input.questionImage });
+  if (input.ink) content.push({ type: "input_image", image_url: input.ink });
 
   const response = await fetch(GROK_URL, {
     method: "POST",
@@ -32,7 +39,10 @@ export async function markClassworkAnswer(input: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${key}`,
     },
-    body: JSON.stringify({ model: GROK_MODEL, input: prompt }),
+    body: JSON.stringify({
+      model: GROK_MODEL,
+      input: input.questionImage || input.ink ? [{ role: "user", content }] : text,
+    }),
   });
   if (!response.ok) return null;
   return parseGrokMark(grokResponseText(await response.json()));

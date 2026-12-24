@@ -62,19 +62,54 @@ export function classworkExportText(input: {
     response: string;
     mark: ClassworkMark | null;
     note: string | null;
+    image?: string | null;
+    ink?: string | null;
   }>;
 }): string {
   const lines = [input.title, ""];
   for (const question of input.questions) {
     lines.push(`Question ${question.position}`);
-    lines.push(question.prompt);
-    lines.push(`Your answer: ${question.response || "—"}`);
+    if (question.image) lines.push("Question image: included");
+    else if (question.prompt) lines.push(question.prompt);
+    lines.push(question.ink ? "Written work: image included" : `Your answer: ${question.response || "—"}`);
     lines.push(`Result: ${classworkMarkWord(question.mark)}`);
     if (question.kind === "long") lines.push(`Step comments: ${question.note?.trim() || "—"}`);
     else if (question.note?.trim()) lines.push(`Comment: ${question.note.trim()}`);
     lines.push("");
   }
   return lines.join("\n").trim() + "\n";
+}
+
+export function classworkExportHtml(input: {
+  title: string;
+  questions: Array<{
+    position: number;
+    kind: ClassworkKind;
+    image?: string | null;
+    ink?: string | null;
+    mark: ClassworkMark | null;
+    note: string | null;
+  }>;
+}): string {
+  const blocks = input.questions.map((question) => {
+    const comments = question.kind === "long"
+      ? `<p>Step comments: ${escapeHtml(question.note?.trim() || "—")}</p>`
+      : question.note?.trim() ? `<p>Comment: ${escapeHtml(question.note.trim())}</p>` : "";
+    return [
+      `<section>`,
+      `<h2>Question ${question.position}</h2>`,
+      question.image ? `<p>Question</p><img alt="Question ${question.position}" src="${question.image}" />` : "",
+      question.ink ? `<p>Written work</p><img alt="Written work for question ${question.position}" src="${question.ink}" />` : `<p>Written work: —</p>`,
+      `<p>Result: ${classworkMarkWord(question.mark)}</p>`,
+      comments,
+      `</section>`,
+    ].filter(Boolean).join("");
+  });
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(input.title)}</title></head><body><h1>${escapeHtml(input.title)}</h1>${blocks.join("")}</body></html>`;
+}
+
+function escapeHtml(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
 export function grokResponseText(body: unknown): string {

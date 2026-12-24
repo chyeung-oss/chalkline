@@ -26,9 +26,8 @@ function mustTeach(caller: Caller) {
 
 const questionInput = z.object({
   kind: z.enum(["mc", "short", "long"]),
-  prompt: z.string().trim().min(1).max(2000),
+  image: z.string().startsWith("data:image/").max(900000),
   answer: z.string().trim().min(1).max(4000),
-  choices: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
 });
 
 async function mathStudent(supabase: { from: (table: "students") => any }, studentNumber: string | null) {
@@ -71,8 +70,9 @@ export const saveClasswork = createServerFn({ method: "POST" })
         set_id: created.data.id,
         position: index + 1,
         kind: question.kind,
-        prompt: question.prompt,
-        choices: question.kind === "mc" ? (question.choices ?? []) : null,
+        prompt: "Question image",
+        image: question.image,
+        choices: null,
       }).select("id").single();
       if (saved.error || !saved.data) throw new Error("Could not save that classwork.");
       const key = await context.supabase.from("classwork_keys").insert({ question_id: saved.data.id, answer: question.answer });
@@ -90,13 +90,13 @@ export const getClassworkLive = createServerFn({ method: "POST" })
     if (set.error || !set.data) throw new Error("Could not load that classwork.");
     const [students, questions, attempts] = await Promise.all([
       context.supabase.from("students").select("id,name,class_label,class_number,practice,last_seen_at").eq("class_id", data.classId).order("class_number"),
-      context.supabase.from("classwork_questions").select("id,position,kind,prompt").eq("set_id", data.setId).order("position"),
+      context.supabase.from("classwork_questions").select("id,position,kind,prompt,image").eq("set_id", data.setId).order("position"),
       context.supabase.from("classwork_attempts").select("id,student_id,opened_at,last_activity_at,submitted_at").eq("set_id", data.setId),
     ]);
     if (students.error || questions.error || attempts.error) throw new Error("Could not load that classwork.");
     const attemptIds = (attempts.data ?? []).map((row) => row.id);
     const answers = attemptIds.length
-      ? await context.supabase.from("classwork_answers").select("id,attempt_id,question_id,response,mark,mark_note,marked_by").in("attempt_id", attemptIds)
+      ? await context.supabase.from("classwork_answers").select("id,attempt_id,question_id,response,ink,mark,mark_note,marked_by").in("attempt_id", attemptIds)
       : { data: [], error: null };
     if (answers.error) throw new Error("Could not load that classwork.");
     const keys = await context.supabase.from("classwork_keys").select("question_id,answer").in("question_id", (questions.data ?? []).map((row) => row.id));
@@ -124,6 +124,7 @@ export const getClassworkLive = createServerFn({ method: "POST" })
             answerId: hit?.id ?? null,
             questionId: question.id,
             response: hit?.response ?? "",
+            ink: hit?.ink ?? null,
             mark: (hit?.mark ?? null) as ClassworkMark | null,
             note: hit?.mark_note ?? null,
             markedBy: hit?.marked_by ?? null,
@@ -140,6 +141,7 @@ export const getClassworkLive = createServerFn({ method: "POST" })
         position: question.position,
         kind: question.kind as ClassworkKind,
         prompt: question.prompt,
+        image: question.image,
         answer: keyByQuestion.get(question.id) ?? "",
       })),
       students: rows,
@@ -182,7 +184,7 @@ export const getClassworkDoing = createServerFn({ method: "POST" })
       const set = await context.supabase.from("classwork_sets").select("id,title,class_id").eq("id", data.setId).maybeSingle();
       if (set.error || !set.data) throw new Error("Could not load that classwork.");
       const [questions, sets] = await Promise.all([
-        context.supabase.from("classwork_questions").select("id,position,kind,prompt,choices").eq("set_id", data.setId).order("position"),
+        context.supabase.from("classwork_questions").select("id,position,kind,prompt,choices,image").eq("set_id", data.setId).order("position"),
         context.supabase.from("classwork_sets").select("id,title,created_at").eq("class_id", set.data.class_id).order("created_at", { ascending: false }),
       ]);
       if (questions.error || sets.error) throw new Error("Could not load that classwork.");
@@ -198,8 +200,10 @@ export const getClassworkDoing = createServerFn({ method: "POST" })
             position: question.position,
             kind: question.kind as ClassworkKind,
             prompt: question.prompt,
+            image: question.image,
             choices: Array.isArray(question.choices) ? question.choices.filter((choice): choice is string => typeof choice === "string") : [],
             response: "",
+            ink: null as string | null,
             mark: null as ClassworkMark | null,
             note: null as string | null,
           })),
@@ -215,7 +219,7 @@ export const getClassworkDoing = createServerFn({ method: "POST" })
     if (!setId) return { preview: false as const, sets: sets.data ?? [], set: null };
     const set = (sets.data ?? []).find((row) => row.id === setId);
     if (!set) throw new Error("Could not load that classwork.");
-    const questions = await context.supabase.from("classwork_questions").select("id,position,kind,prompt,choices").eq("set_id", setId).order("position");
+    const questions = await context.supabase.from("classwork_questions").select("id,position,kind,prompt,choices,image").eq("set_id", setId).order("position");
     if (questions.error) throw new Error("Could not load that classwork.");
     let attempt = await context.supabase.from("classwork_attempts").select("id,submitted_at").eq("set_id", setId).eq("student_id", student.id).maybeSingle();
     if (attempt.error) throw new Error("Could not load that classwork.");
@@ -224,7 +228,7 @@ export const getClassworkDoing = createServerFn({ method: "POST" })
       if (opened.error || !opened.data) throw new Error("Could not open that classwork.");
       attempt = opened;
     }
-    const answers = await context.supabase.from("classwork_answers").select("question_id,response,mark,mark_note").eq("attempt_id", attempt.data!.id);
+    const answers = await context.supabase.from("classwork_answers").select("question_id,response,ink,mark,mark_note").eq("attempt_id", attempt.data!.id);
     if (answers.error) throw new Error("Could not load that classwork.");
     return {
       preview: false as const,
@@ -240,8 +244,10 @@ export const getClassworkDoing = createServerFn({ method: "POST" })
             position: question.position,
             kind: question.kind as ClassworkKind,
             prompt: question.prompt,
+            image: question.image,
             choices: Array.isArray(question.choices) ? question.choices.filter((choice): choice is string => typeof choice === "string") : [],
             response: hit?.response ?? "",
+            ink: hit?.ink ?? null,
             mark: (hit?.mark ?? null) as ClassworkMark | null,
             note: hit?.mark_note ?? null,
           };
@@ -267,7 +273,7 @@ export const saveClassworkAnswers = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({
     setId: z.string().uuid(),
-    answers: z.array(z.object({ questionId: z.string().uuid(), response: z.string().max(4000) })),
+    answers: z.array(z.object({ questionId: z.string().uuid(), ink: z.string().max(900000) })),
     submit: z.boolean(),
   }).parse(d))
   .handler(async ({ context, data }) => {
@@ -287,7 +293,8 @@ export const saveClassworkAnswers = createServerFn({ method: "POST" })
       const saved = await context.supabase.from("classwork_answers").upsert({
         attempt_id: attempt.data!.id,
         question_id: answer.questionId,
-        response: answer.response,
+        response: answer.ink ? "Handwritten" : "",
+        ink: answer.ink || null,
       }, { onConflict: "attempt_id,question_id" });
       if (saved.error) throw new Error("Could not save those answers.");
     }
@@ -317,6 +324,8 @@ async function markSubmittedClasswork(
       answer: row.answer,
       response: row.response ?? "",
       choices: Array.isArray(row.choices) ? row.choices.filter((choice: unknown): choice is string => typeof choice === "string") : null,
+      questionImage: row.image,
+      ink: row.ink,
     });
     if (!marked) continue;
     await context.supabase.rpc("apply_classwork_ai_mark", { p_answer_id: row.answer_id, p_mark: marked.mark, p_note: marked.note });

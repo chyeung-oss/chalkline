@@ -21,10 +21,32 @@ export const Route = createFileRoute("/_authenticated/classwork/")({
   component: ClassworkPage,
 });
 
-type DraftQuestion = { kind: ClassworkKind; prompt: string; answer: string; choices: string };
+type DraftQuestion = { kind: ClassworkKind; image: string; answer: string };
 
 function emptyQuestions(): DraftQuestion[] {
-  return Array.from({ length: CLASSWORK_QUESTION_COUNT }, () => ({ kind: "mc", prompt: "", answer: "", choices: "A\nB\nC\nD" }));
+  return Array.from({ length: CLASSWORK_QUESTION_COUNT }, () => ({ kind: "short", image: "", answer: "" }));
+}
+
+async function questionImage(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const next = new Image();
+      next.onload = () => resolve(next);
+      next.onerror = () => reject(new Error("Could not read that image."));
+      next.src = url;
+    });
+    const scale = Math.min(1, 1280 / image.width, 1280 / image.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Could not read that image.");
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.72);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 function ClassworkPage() {
@@ -53,6 +75,8 @@ function ClassworkPage() {
     if (!setId && sets.data?.[0]) setSetId(sets.data[0].id);
   }, [sets.data, setId]);
 
+  const ready = title.trim() && questions.every((question) => question.image && question.answer.trim());
+
   const save = useMutation({
     mutationFn: () => saveFn({
       data: {
@@ -60,9 +84,8 @@ function ClassworkPage() {
         title,
         questions: questions.map((question) => ({
           kind: question.kind,
-          prompt: question.prompt,
+          image: question.image,
           answer: question.answer,
-          choices: question.kind === "mc" ? question.choices.split("\n").map((line) => line.trim()).filter(Boolean) : undefined,
         })),
       },
     }),
@@ -87,11 +110,11 @@ function ClassworkPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Classwork" subtitle="Add about 5 questions before a lesson. Students do not see classwork yet." />
+      <PageHeader title="Classwork" subtitle="Upload an image of each question before a lesson. Only the teacher and math can open classwork." />
       {ai.data && !ai.data.ready ? <p className="rounded-md border bg-card px-4 py-3 text-sm">{ai.data.message}</p> : null}
       {!classId ? <Empty>Choose a class first.</Empty> : (
         <>
-          <Section title="Add classwork" note="Write each question and the answer or marking steps. Types are MC, short answer, and long question.">
+          <Section title="Add classwork" note="Upload the question image. Keep the answer or marking notes for grading. Types are MC, short answer, and long question.">
             <div className="space-y-4">
               <div>
                 <Label htmlFor="classwork-title">Title</Label>
@@ -110,20 +133,22 @@ function ClassworkPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <Textarea aria-label={`Question ${index + 1}`} value={question.prompt} onChange={(event) => setQuestions((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, prompt: event.target.value } : item))} />
-                  {question.kind === "mc" ? (
-                    <div>
-                      <Label>Choices, one on each line</Label>
-                      <Textarea className="mt-1" value={question.choices} onChange={(event) => setQuestions((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, choices: event.target.value } : item))} />
-                    </div>
-                  ) : null}
                   <div>
-                    <Label>{question.kind === "long" ? "Marking steps" : "Answer"}</Label>
+                    <Label htmlFor={`question-image-${index}`}>Question image</Label>
+                    <Input id={`question-image-${index}`} className="mt-1" type="file" accept="image/*" onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      void questionImage(file).then((image) => setQuestions((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, image } : item))).catch((error) => toast.error(error instanceof Error ? error.message : "Could not read that image."));
+                    }} />
+                    {question.image ? <img src={question.image} alt={`Question ${index + 1}`} className="mt-3 max-h-64 rounded-md border" /> : null}
+                  </div>
+                  <div>
+                    <Label>{question.kind === "long" ? "Marking notes" : "Answer"}</Label>
                     <Textarea className="mt-1" value={question.answer} onChange={(event) => setQuestions((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, answer: event.target.value } : item))} />
                   </div>
                 </div>
               ))}
-              <Button type="button" disabled={!title.trim() || save.isPending} onClick={() => save.mutate()}>Save classwork</Button>
+              <Button type="button" disabled={!ready || save.isPending} onClick={() => save.mutate()}>Save classwork</Button>
             </div>
           </Section>
           <Section title="Previous classwork" note="Open an earlier classwork to look back at the questions and the live marks.">
@@ -140,7 +165,7 @@ function ClassworkPage() {
               </ul>
             ) : <Empty>No classwork yet.</Empty>}
           </Section>
-          <Section title="Live view" note="Idle means the student opened the work and then did not tap or type for 3 minutes.">
+          <Section title="Live view" note="Idle means the student opened the work and then did not write for 3 minutes.">
             {sets.data?.length ? (
               <div className="mb-4">
                 <Select value={setId ?? ""} onValueChange={setSetId}>
@@ -151,6 +176,14 @@ function ClassworkPage() {
             ) : <Empty>No classwork yet.</Empty>}
             {live.data ? (
               <div className="space-y-4">
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {live.data.questions.map((question) => (
+                    <div key={question.id} className="rounded-md border p-3">
+                      <p className="font-medium">Question {question.position}</p>
+                      {question.image ? <img src={question.image} alt={`Question ${question.position}`} className="mt-2 max-h-40 rounded-md border" /> : <p className="mt-2 text-sm text-muted-foreground">No question image.</p>}
+                    </div>
+                  ))}
+                </div>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                   <Group title="Right" names={live.data.groups.right} />
                   <Group title="Wrong" names={live.data.groups.wrong} />
@@ -183,7 +216,8 @@ function ClassworkPage() {
                             <div className="space-y-2">
                               {student.answers.map((answer, index) => (
                                 <div key={answer.questionId} className="flex flex-wrap items-center gap-2">
-                                  <span>Q{index + 1}: {answer.response || "—"} {answer.mark ? `(${answer.mark})` : ""}{answer.note ? ` ${answer.note}` : ""}</span>
+                                  <span>Q{index + 1}: {answer.mark ? `(${answer.mark})` : answer.ink ? "Handwritten" : "—"}{answer.note ? ` ${answer.note}` : ""}</span>
+                                  {answer.ink ? <img src={answer.ink} alt={`Written work for question ${index + 1}`} className="h-16 rounded-md border" /> : null}
                                   {answer.answerId ? (
                                     <>
                                       <Button type="button" size="sm" variant="outline" onClick={() => void changeMark(answer.answerId!, "right")}>Right</Button>
