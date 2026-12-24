@@ -68,7 +68,8 @@ describe("How to use", () => {
     expect(text).toContain("You just need to get 50% for your exam to pass!");
     expect(text).toContain("You do not see Daily performance.");
     expect(text).toContain("That photo is your icon.");
-    expect(text).toContain("After it is saved, you cannot change it.");
+    expect(text).toContain("After it is saved, you cannot change it, and you are not asked again.");
+    expect(text).toContain("You can skip and continue.");
     expect(text).not.toContain("update in process");
   });
 });

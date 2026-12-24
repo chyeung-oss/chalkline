@@ -1,12 +1,12 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 
 /** One column, one value per line. Pasting into Excel keeps a single column. */
 export function columnCopyText(values: readonly string[]): string {
   return values.join("\n");
 }
 
-/** A mark column. Selecting or copying it takes only these values. */
-export function CopyColumn({ label, values }: { label: string; values: readonly string[] }) {
+/** A mark column. Selecting or copying it takes only these values. Shown marks may count up or glow. */
+export function CopyColumn({ label, values, shown }: { label: string; values: readonly string[]; shown?: readonly ReactNode[] }) {
   const valuesRef = useRef<HTMLDivElement>(null);
   const text = columnCopyText(values);
   function selectColumn() {
@@ -37,7 +37,7 @@ export function CopyColumn({ label, values }: { label: string; values: readonly 
       <div className="select-none border-b py-2 text-right text-sm text-muted-foreground">{label}</div>
       <div ref={valuesRef} tabIndex={0} className="cursor-copy outline-none">
         {values.map((value, index) => (
-          <div key={`${index}:${value}`} className="border-b py-2 text-right font-medium tabular-nums">{value}</div>
+          <div key={`${index}:${value}`} className="border-b py-2 text-right font-medium tabular-nums">{shown?.[index] ?? value}</div>
         ))}
       </div>
     </div>

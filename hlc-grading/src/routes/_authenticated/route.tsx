@@ -1,5 +1,5 @@
 import { createFileRoute, getRouteApi, Link, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Eye, EyeOff, LogOut } from "lucide-react";
@@ -8,6 +8,8 @@ import { portalRoleFromUser } from "@/lib/scoring";
 import { markUnknownAccount } from "@/lib/unknown-account";
 import { AppStateProvider, useAppState } from "@/lib/app-state";
 import { getRoster, listClasses, recordStudentVisit } from "@/lib/grading.functions";
+import { PortraitSetup, useOwnPortrait } from "@/components/student-portrait";
+import { clearPortraitAskSkip, portraitAskSkipped, skipPortraitAsk, studentShouldSeePortraitAsk } from "@/lib/portrait-gate";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -57,12 +59,15 @@ function Shell() {
   }, [classes.data, classId, setClassId]);
 
   async function signOut() {
+    clearPortraitAskSkip(sessionStorage);
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   }
 
+  const portrait = useOwnPortrait();
+  const [skippedAsk, setSkippedAsk] = useState(() => portraitAskSkipped(typeof sessionStorage === "undefined" ? null : sessionStorage));
   const path = useRouterState({ select: (s) => s.location.pathname });
   const teacherOnlyPath = path === "/entry" || path.startsWith("/classes/");
   const visitFn = useServerFn(recordStudentVisit);
@@ -89,6 +94,39 @@ function Shell() {
       ] as const;
 
   const noClass = role === "teacher" && classes.data?.length === 0;
+
+  if (role === "student" && portrait.isPending) {
+    return (
+      <div className="min-h-screen">
+        <header className="border-b bg-card">
+          <div className="mx-auto flex min-h-14 max-w-7xl items-center justify-between px-6 py-2">
+            <span className="font-serif text-lg font-semibold text-primary">HLC Grading</span>
+            <Button variant="ghost" size="sm" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
+          </div>
+        </header>
+        <main className="mx-auto max-w-7xl px-6 py-8"><p>Loading…</p></main>
+      </div>
+    );
+  }
+
+  if (studentShouldSeePortraitAsk(role, portrait.data?.image, skippedAsk)) {
+    return (
+      <div className="min-h-screen">
+        <header className="border-b bg-card">
+          <div className="mx-auto flex min-h-14 max-w-7xl items-center justify-between px-6 py-2">
+            <span className="font-serif text-lg font-semibold text-primary">HLC Grading</span>
+            <Button variant="ghost" size="sm" className="min-h-11" onClick={signOut}><LogOut className="size-4" />Sign out</Button>
+          </div>
+        </header>
+        <main className="student-play mx-auto max-w-7xl px-6 py-8">
+          <PortraitSetup onSkip={() => {
+            skipPortraitAsk(sessionStorage);
+            setSkippedAsk(true);
+          }} />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen">
@@ -129,7 +167,7 @@ function Shell() {
           </div>
         )}
       </header>
-      <main className={role === "student" ? "student-play mx-auto max-w-7xl px-6 py-8" : "mx-auto max-w-7xl px-6 py-8"}><Outlet /></main>
+      <main className="student-play mx-auto max-w-7xl px-6 py-8"><Outlet /></main>
     </div>
   );
 }

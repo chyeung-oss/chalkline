@@ -11,8 +11,9 @@ import { HonorsArt, HonorsEmptyArt } from "@/components/page-art";
 import { GuideNote } from "@/components/guide-note";
 import { HowToUse } from "@/components/how-to-use";
 import { GuideProvider, useGuide } from "@/lib/guide-state";
-import { CountNumber } from "@/components/count-mark";
+import { CountMark, CountNumber } from "@/components/count-mark";
 import { pageMotionAllowed } from "@/lib/visit-motion";
+import { percentScoreEffect } from "@/lib/paper-effect";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/honors")({
@@ -85,7 +86,15 @@ function StatsTable({ rows }: { rows: { id: string; title: string; kind: Kind; s
   );
 }
 
-function QuizCards({ quizzes, portraitFor, glowFirst = false }: { quizzes: { id: string; title: string; kind: Kind; stats: Stat; top3: Top[] }[]; portraitFor?: (place: Top) => { src: string; version: string } | null; glowFirst?: boolean }) {
+function PercentMark({ pct, play }: { pct: number; play: boolean }) {
+  const effect = percentScoreEffect(pct);
+  const counted = <><CountMark value={pct} play={play} />%</>;
+  if (!effect) return <span className="font-serif text-xl font-semibold">{counted}</span>;
+  const tone = effect === "full" ? "score-full" : effect === "low" ? "score-low" : "score-glow";
+  return <span className={cn("font-serif text-xl font-semibold", tone)}>{counted}</span>;
+}
+
+function QuizCards({ quizzes, portraitFor, glowFirst = false, play = false }: { quizzes: { id: string; title: string; kind: Kind; stats: Stat; top3: Top[] }[]; portraitFor?: (place: Top) => { src: string; version: string } | null; glowFirst?: boolean; play?: boolean }) {
   if (quizzes.length === 0) return <Empty>No quizzes yet.</Empty>;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -108,7 +117,7 @@ function QuizCards({ quizzes, portraitFor, glowFirst = false }: { quizzes: { id:
                   <RankBadge rank={p.rank} />
                   {portraitFor ? <PortraitMark {...(portraitFor(p) ?? { src: null })} /> : null}
                   <span className={cn("min-w-0 flex-1", p.rank === 1 && "font-semibold", glowFirst && p.rank === 1 && "first-aura")}>{p.name}{p.isMe ? " (you)" : ""}</span>
-                  {p.pct != null && <span className="font-serif text-xl font-semibold">{fmt(p.pct)}%</span>}
+                  {p.pct != null && <PercentMark pct={p.pct} play={play} />}
                 </li>
               ))}
             </ol>
@@ -136,18 +145,28 @@ function TeacherHonors({ v }: { v: TeacherView }) {
   const exams = v.major.filter((m) => EXAM.includes(m.kind));
   const quizzes = [...v.sq, ...v.cq];
   const lead = v.improvement.rows[0];
+  const [play] = useState(() => pageMotionAllowed());
+  const portraitFor = (row: { studentId?: string; studentNumber?: string | null }) => boardPortrait({
+    portraits: portraits.data,
+    studentNumber: row.studentNumber ?? v.students.find((student) => student.id === row.studentId)?.student_number,
+    isMe: false,
+    mine: undefined,
+  });
   return (
-    <div className="page-open space-y-6">
-      <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The ranking, the top three, and the best improvement. Exam papers are at the bottom.`} />
+    <div className="page-open student-play space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <PageHeader title="Honors" subtitle={`${v.cls.name} ${v.cls.term}. The ranking, the top three, and the best improvement. Exam papers are at the bottom.`} />
+        <HonorsArt className="mb-6" />
+      </div>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Board rows={v.board} note="A chapter quiz in the top three counts for 3. A section quiz counts for 2." portraitFor={(row) => boardPortrait({ portraits: portraits.data, studentNumber: v.students.find((student) => student.id === row.studentId)?.student_number, isMe: false, mine: undefined })} />
+        <Board illustrated play={play} glowFirst rows={v.board} note="A chapter quiz in the top three counts for 3. A section quiz counts for 2." portraitFor={portraitFor} />
         <Section title="Best improvement" note={v.improvement.prev ? `From ${v.improvement.prev} to ${v.improvement.last}.` : "Needs two chapter quizzes"}>
-          {!v.improvement.prev || !lead ? <Empty>{v.improvement.prev ? "No students with both scores yet." : "Needs at least two chapter quizzes with scores."}</Empty> : (
+          {!v.improvement.prev || !lead ? <Empty art={<HonorsEmptyArt />}>{v.improvement.prev ? "No students with both scores yet." : "Needs at least two chapter quizzes with scores."}</Empty> : (
             <div>
               <div className="border-l-4 border-primary px-4 py-2">
-                <p className="font-serif text-5xl font-semibold leading-none text-primary">{lead.delta > 0 ? "+" : ""}{fmt(lead.delta)}</p>
+                <p className="font-serif text-5xl font-semibold leading-none text-primary">{lead.delta > 0 ? "+" : ""}<CountMark value={lead.delta} play={play} /></p>
                 <p className="mt-2 text-base font-semibold">{lead.name}</p>
-                <p className="text-sm text-muted-foreground">{fmt(lead.from)}% to {fmt(lead.to)}%</p>
+                <p className="text-sm text-muted-foreground"><CountMark value={lead.from} play={play} />% to <CountMark value={lead.to} play={play} />%</p>
               </div>
               <div className="mt-4 overflow-x-auto">
                 <table className={tableCls}>
@@ -155,9 +174,9 @@ function TeacherHonors({ v }: { v: TeacherView }) {
                   <tbody>{v.improvement.rows.slice(0, 8).map((r, i) => (
                     <tr key={r.studentId} className={i === 0 ? "bg-accent/60" : ""}>
                       <td className="font-medium">{r.name}</td>
-                      <td className="text-right">{fmt(r.from)}%</td>
-                      <td className="text-right">{fmt(r.to)}%</td>
-                      <td className={cn("text-right font-semibold", r.delta > 0 ? "text-success" : r.delta < 0 && "text-destructive")}>{r.delta > 0 ? "+" : ""}{fmt(r.delta)}</td>
+                      <td className="text-right"><CountMark value={r.from} play={play} />%</td>
+                      <td className="text-right"><CountMark value={r.to} play={play} />%</td>
+                      <td className={cn("text-right font-semibold", r.delta > 0 ? "text-success" : r.delta < 0 && "text-destructive")}>{r.delta > 0 ? "+" : ""}<CountMark value={r.delta} play={play} /></td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -167,7 +186,7 @@ function TeacherHonors({ v }: { v: TeacherView }) {
         </Section>
       </div>
       <Section title="Quizzes" note={`${KIND_LABEL.SQ} and ${KIND_LABEL.CQ}. The top three includes ties at the cutoff, and a mark of at least 50%.`}>
-        <QuizCards quizzes={quizzes} />
+        <QuizCards glowFirst play={play} quizzes={quizzes} portraitFor={portraitFor} />
       </Section>
       <Section title="Exam papers" note="Mean and spread. Fail is under 50%.">
         <StatsTable rows={exams} />

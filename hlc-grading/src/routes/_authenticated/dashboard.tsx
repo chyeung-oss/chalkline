@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { pageMotionAllowed } from "@/lib/visit-motion";
-import { paperScoreEffect } from "@/lib/paper-effect";
+import { paperScoreEffect, rankingScoreEffect } from "@/lib/paper-effect";
 import { lastOnlineText } from "@/lib/last-online";
 import { cn } from "@/lib/utils";
 
@@ -43,12 +43,22 @@ function DashboardPage() {
   return <><PageHeader title="Dashboard" /><NonDataState v={v} /></>;
 }
 
+function RankingMark({ value, missing, play }: { value: number | null; missing: "pending" | "blank"; play: boolean }) {
+  const text = rankingPartText(value, missing);
+  const effect = rankingScoreEffect(value);
+  const counted = value == null ? text : <CountMark value={value} play={play} />;
+  if (!effect) return <>{counted}</>;
+  const tone = effect === "full" ? "score-full" : effect === "low" ? "score-low" : "score-glow";
+  return <span className={tone}>{counted}</span>;
+}
+
 function TeacherDashboard({ v }: { v: TeacherView }) {
   const quizzes = v.absence.some((row) => row.absent + row.sat > 0) || v.sq.length + v.cq.length > 0;
   const overall = teacherOverallOrder(v.students, v.websams);
   const lastSeen = new Map(v.students.map((student) => [student.id, student.last_seen_at ?? null]));
+  const [play] = useState(() => pageMotionAllowed());
   return (
-    <div className="page-open space-y-6">
+    <div className="page-open student-play space-y-6">
       <PageHeader title="Dashboard" subtitle={`${v.cls.name} ${v.cls.term}. The report-card ranking, lowest first, then absence and the continuous mark. Choose a student above to open that student's own dashboard.`} />
       <Section title="Overall ranking" note="Every real student, lowest overall first. Last online is Hong Kong time. A1, A2, A3, and Overall are each out of 200. Select one of those columns to copy only its values.">
         {overall.length === 0 ? <Empty>No students yet.</Empty> : (
@@ -68,10 +78,10 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
                   </div>
                 ))}
               </div>
-              <CopyColumn label="A1" values={overall.map((row) => rankingPartText(row.a1, "pending"))} />
-              <CopyColumn label="A2" values={overall.map((row) => rankingPartText(row.a2, "pending"))} />
-              <CopyColumn label="A3" values={overall.map((row) => rankingPartText(row.a3, "pending"))} />
-              <CopyColumn label="Overall" values={overall.map((row) => rankingPartText(row.overall, "blank"))} />
+              <CopyColumn label="A1" values={overall.map((row) => rankingPartText(row.a1, "pending"))} shown={overall.map((row) => <RankingMark key={row.studentId} value={row.a1} missing="pending" play={play} />)} />
+              <CopyColumn label="A2" values={overall.map((row) => rankingPartText(row.a2, "pending"))} shown={overall.map((row) => <RankingMark key={row.studentId} value={row.a2} missing="pending" play={play} />)} />
+              <CopyColumn label="A3" values={overall.map((row) => rankingPartText(row.a3, "pending"))} shown={overall.map((row) => <RankingMark key={row.studentId} value={row.a3} missing="pending" play={play} />)} />
+              <CopyColumn label="Overall" values={overall.map((row) => rankingPartText(row.overall, "blank"))} shown={overall.map((row) => <RankingMark key={row.studentId} value={row.overall} missing="blank" play={play} />)} />
             </div>
           </div>
         )}

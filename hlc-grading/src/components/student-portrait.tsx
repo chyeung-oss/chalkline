@@ -192,6 +192,23 @@ export function PortraitCamera({ onClose, onCapture }: { onClose: () => void; on
   );
 }
 
+const SETUP_LINES = ["Face the camera", "Face inside the frame", "Good light", "Hold still"] as const;
+
+/** Shown after sign-in when the student has no picture yet. Skip lets them continue into the site. */
+export function PortraitSetup({ onSkip }: { onSkip: () => void }) {
+  return (
+    <section className="mx-auto max-w-lg space-y-4">
+      <h1 className="font-serif text-3xl font-semibold">Set your profile picture</h1>
+      <p className="text-base">The camera is the only way to take it. There is no file upload.</p>
+      <ul className="space-y-1 text-base">
+        {SETUP_LINES.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+      <StudentPortrait />
+      <Button type="button" variant="outline" className="min-h-11 min-w-11" onClick={onSkip}>Skip</Button>
+    </section>
+  );
+}
+
 /** The signed-in student's picture, on the welcome row. A tap opens the camera while no icon is saved. The Math tester can tap again to replace it. */
 function saveMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : "Could not save your picture.";
@@ -234,14 +251,16 @@ export function StudentPortrait() {
         <button
           type="button"
           className="inline-flex min-h-11 min-w-11 cursor-pointer flex-col items-center gap-0.5"
-          aria-label="Take your profile picture"
+          aria-label={saving ? "Verification in process." : "Take your profile picture"}
           disabled={saving || portrait.isPending}
           onClick={() => {
             setFailed(null);
             setCamera(true);
           }}
         >
-          {src ? (
+          {saving ? (
+            <span className="inline-flex size-32 items-center justify-center rounded-md border bg-muted px-3 text-center text-sm font-medium">Verification in process.</span>
+          ) : src ? (
             <img src={src} alt="" className="size-32 rounded-md object-cover" />
           ) : (
             <span
@@ -251,7 +270,7 @@ export function StudentPortrait() {
               HLC
             </span>
           )}
-          {src ? null : <span className="text-center text-sm text-muted-foreground">{saving ? "Saving…" : "No icon yet."}</span>}
+          {saving || src ? null : <span className="text-center text-sm text-muted-foreground">No icon yet.</span>}
         </button>
       )}
       {failed ? <p className="text-right text-sm text-destructive" role="alert">{failed}</p> : null}
