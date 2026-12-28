@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AssessmentName } from "@/components/portal";
-import { classAverageBeside, classRangeBar, studentMarkPercent, type Kind } from "@/lib/scoring";
+import { classAverageBeside, classRangeBar, homeworkMeanLetter, studentMarkPercent, type Kind } from "@/lib/scoring";
 import { paperScoreEffect } from "@/lib/paper-effect";
 import { cn } from "@/lib/utils";
 
@@ -32,11 +32,11 @@ function RangeMark({ left, children }: { left: number; children: ReactNode }) {
   );
 }
 
-/** One paper: the student's mark in a large circle, the total beside it, and the class Low, Mean, and High. */
+/** One paper: the student's mark in a circle, the total beside it, and the class Low, Mean, and High. Homework Mean is a letter. */
 export function ScoreCard({ paper, date, mark }: { paper: Paper; date: string; mark: string }) {
   const mean = paper.stats.mean ?? paper.average;
   const lowLabel = classAverageBeside(paper.kind, paper.total, paper.stats.low) ?? "—";
-  const meanLabel = classAverageBeside(paper.kind, paper.total, mean) ?? "—";
+  const meanLabel = paper.kind === "HW" ? (homeworkMeanLetter(mean) ?? "—") : (classAverageBeside(paper.kind, paper.total, mean) ?? "—");
   const highLabel = classAverageBeside(paper.kind, paper.total, paper.stats.high) ?? "—";
   const mine = studentMarkPercent(paper);
   const bar = classRangeBar(paper.stats.low, mean, paper.stats.high, mine);
@@ -44,37 +44,37 @@ export function ScoreCard({ paper, date, mark }: { paper: Paper; date: string; m
   const longMark = mark.length > 4;
 
   return (
-    <article className="rounded-2xl border bg-card p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <article className="rounded-xl border bg-card p-3">
+      <div className="flex flex-wrap items-start justify-between gap-1.5">
         <AssessmentName name={paper.title} kind={paper.kind} />
-        <p className="text-sm text-muted-foreground">{date}</p>
+        <p className="text-xs text-muted-foreground">{date}</p>
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-5">
+      <div className="mt-2.5 flex flex-wrap items-center gap-3">
         <span
           className={cn(
-            "score-circle inline-flex size-32 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border-[3px] border-primary bg-accent px-3 text-center font-serif font-semibold tabular-nums text-primary",
-            longMark ? "text-sm leading-tight" : "text-5xl leading-none",
+            "score-circle inline-flex size-20 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-accent px-2 text-center font-serif font-semibold tabular-nums text-primary",
+            longMark ? "text-xs leading-tight" : "text-3xl leading-none",
             scoreTone(paper),
           )}
         >
           {mark}
         </span>
-        {outOf ? <p className="text-lg text-muted-foreground">{outOf}</p> : null}
+        {outOf ? <p className="text-sm text-muted-foreground">{outOf}</p> : null}
       </div>
-      <div className="mt-5 rounded-xl bg-muted px-4 py-4">
-        <div className="relative mx-1 h-8" aria-hidden="true">
+      <div className="mt-3 rounded-lg bg-muted px-2.5 py-2.5">
+        <div className="relative mx-1 h-6" aria-hidden="true">
           <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-border" />
           {bar ? (
             <>
               <span className="absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-primary/50" style={{ left: `${bar.low}%`, width: `${Math.max(bar.high - bar.low, 0)}%` }} />
-              <RangeMark left={bar.low}><span className="block h-3 w-0.5 bg-primary/70" /></RangeMark>
-              {bar.mean != null ? <RangeMark left={bar.mean}><span className="block h-4 w-0.5 bg-chart-2" /></RangeMark> : null}
-              <RangeMark left={bar.high}><span className="block h-3 w-0.5 bg-primary/70" /></RangeMark>
-              {bar.mine != null ? <RangeMark left={bar.mine}><span className="block size-3.5 rounded-full border-2 border-primary bg-card shadow-sm" /></RangeMark> : null}
+              <RangeMark left={bar.low}><span className="block h-2.5 w-0.5 bg-primary/70" /></RangeMark>
+              {bar.mean != null ? <RangeMark left={bar.mean}><span className="block h-3.5 w-0.5 bg-chart-2" /></RangeMark> : null}
+              <RangeMark left={bar.high}><span className="block h-2.5 w-0.5 bg-primary/70" /></RangeMark>
+              {bar.mine != null ? <RangeMark left={bar.mine}><span className="block size-3 rounded-full border-2 border-primary bg-card shadow-sm" /></RangeMark> : null}
             </>
           ) : null}
         </div>
-        <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
+        <dl className="mt-2 grid grid-cols-3 gap-1 text-xs">
           <div>
             <dt className="text-muted-foreground">Low</dt>
             <dd className="font-medium tabular-nums">{lowLabel}</dd>
