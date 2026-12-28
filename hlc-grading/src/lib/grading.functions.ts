@@ -5,7 +5,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, listedPortraitNumbers, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
-import { deliverRequizMail } from "./google-auth";
+import { createdGradeNotices, savedGradeNotices, type PreparedGradeNotice } from "./grade-notice";
+import { deliverGradeMail, deliverRequizMail } from "./google-auth";
 import { canReplacePortrait, portraitSaveImage } from "./portrait-gate";
 import { fitPortraitJpeg, portraitFilePath, portraitThumbPath } from "./portrait";
 import { GRADES, KINDS, compareClassRoster, computeWebsams, enteredMark, isRequizPaper, isTestKind, key, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, scoreSheetWarning, showsPaper2, type Kind } from "./scoring";
@@ -253,12 +254,15 @@ export const saveScores = createServerFn({ method: "POST" })
     const correctionDue = isTestKind(kind) ? data.correctionDue : null;
     const up = await db.from("assessments").update({ total: data.total, title: data.title, given_on: data.givenOn, correction_due: correctionDue }).eq("id", data.assessmentId);
     if (up.error) throw new Error(up.error.code === "23505" ? "That name is already used in this class." : "Could not save the assessment");
+    const previous = await db.from("scores").select("student_id,grade,score,absent").eq("assessment_id", data.assessmentId);
+    if (previous.error) throw new Error("Could not save scores");
     const rows = data.entries.map((e) => ({ assessment_id: data.assessmentId, ...e, updated_at: new Date().toISOString() }));
     if (rows.length) {
       const r = await db.from("scores").upsert(rows, { onConflict: "assessment_id,student_id" });
       if (r.error) throw new Error("Could not save scores");
     }
-    return { saved: rows.length };
+    const mail = await queueSavedNotices(db, existing.data.class_id, data.assessmentId, kind, data.title, previous.data ?? [], data.entries);
+    return { saved: rows.length, mail };
   });
 
 export const addAssessment = createServerFn({ method: "POST" })
@@ -280,7 +284,8 @@ export const addAssessment = createServerFn({ method: "POST" })
     const position = (last?.[0]?.position ?? 0) + 1;
     const r = await db.from("assessments").insert({ class_id: data.classId, kind: data.kind, title: data.title, given_on: data.givenOn, position }).select("id").single();
     if (r.error) throw new Error(r.error.code === "23505" ? "That name is already used in this class." : "Could not add assessment");
-    return { id: r.data.id };
+    const mail = await queueCreatedNotices(db, data.classId, r.data.id, data.kind, data.title);
+    return { id: r.data.id, mail };
   });
 
 export const deleteAssessment = createServerFn({ method: "POST" })
@@ -359,6 +364,109 @@ export const sendRequizRequests = createServerFn({ method: "POST" })
     const prepared = requizOutbound(data.pairs, requizItems(loaded.assessments, loaded.students, loaded.map), loaded.students);
     if (!requizSelectionCovered(prepared, data.pairs)) throw new Error("Only selected re-quiz rows can be emailed.");
     return deliverRequizMail(prepared, data.googleAccessToken, fetch);
+  });
+
+const WAITING_MAIL = "Email is waiting. The paper is saved.";
+
+type NoticeMail = { waiting: number; blocked: string | null };
+
+async function classNoticeStudents(db: SupabaseClient<Database>, classId: string) {
+  const rows = await db.from("students").select("id,name,student_number,practice").eq("class_id", classId);
+  if (rows.error) return null;
+  return rows.data ?? [];
+}
+
+async function storeNotices(db: SupabaseClient<Database>, classId: string, assessmentId: string, notices: PreparedGradeNotice[]): Promise<NoticeMail> {
+  if (!notices.length) return { waiting: 0, blocked: null };
+  const saved = await db.from("grade_notices").insert(notices.map((notice) => ({
+    class_id: classId,
+    assessment_id: assessmentId,
+    student_id: notice.studentId,
+    notice_kind: notice.kind,
+    recipient: notice.to,
+    student_name: notice.name,
+    paper_title: notice.title,
+    subject: notice.subject,
+    body: notice.text,
+    status: "waiting",
+  })));
+  if (saved.error) return { waiting: notices.length, blocked: WAITING_MAIL };
+  return { waiting: notices.length, blocked: WAITING_MAIL };
+}
+
+async function queueCreatedNotices(db: SupabaseClient<Database>, classId: string, assessmentId: string, kind: Kind, title: string): Promise<NoticeMail> {
+  try {
+    const students = await classNoticeStudents(db, classId);
+    if (!students) return { waiting: 0, blocked: WAITING_MAIL };
+    return storeNotices(db, classId, assessmentId, createdGradeNotices({ kind, title }, students));
+  } catch {
+    return { waiting: 0, blocked: WAITING_MAIL };
+  }
+}
+
+async function queueSavedNotices(
+  db: SupabaseClient<Database>,
+  classId: string,
+  assessmentId: string,
+  kind: Kind,
+  title: string,
+  previous: { student_id: string; grade: string | null; score: number | null; absent: boolean }[],
+  next: { student_id: string; grade: string | null; score: number | null; absent: boolean }[],
+): Promise<NoticeMail> {
+  try {
+    const students = await classNoticeStudents(db, classId);
+    if (!students) return { waiting: 0, blocked: WAITING_MAIL };
+    return storeNotices(db, classId, assessmentId, savedGradeNotices(
+      { kind, title },
+      students,
+      previous.map((row) => ({ ...row, score: row.score == null ? null : Number(row.score) })),
+      next,
+    ));
+  } catch {
+    return { waiting: 0, blocked: WAITING_MAIL };
+  }
+}
+
+export const listWaitingGradeNotices = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ classId: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const rows = await context.supabase.from("grade_notices").select("id,recipient,student_name,paper_title,subject,body,notice_kind,created_at").eq("class_id", data.classId).eq("status", "waiting").order("created_at");
+    if (rows.error) return { waiting: 0, notices: [] as { id: string; recipient: string; student_name: string; paper_title: string; subject: string; body: string; notice_kind: string }[] };
+    return { waiting: rows.data?.length ?? 0, notices: rows.data ?? [] };
+  });
+
+function gradeMailToken(d: unknown) {
+  const input = z.object({ classId: z.string().uuid() }).parse(d);
+  const token = d && typeof d === "object" && "googleAccessToken" in d ? d.googleAccessToken : "";
+  if (typeof token !== "string" || token.length < 20 || token.length > 4096) {
+    throw new Error("Google did not provide a usable mail permission.");
+  }
+  return { ...input, googleAccessToken: token };
+}
+
+export const sendWaitingGradeNotices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(gradeMailToken)
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const rows = await context.supabase.from("grade_notices").select("id,recipient,subject,body").eq("class_id", data.classId).eq("status", "waiting").order("created_at").limit(100);
+    if (rows.error) return { ok: false as const, needsConsent: false, sent: 0, blocked: WAITING_MAIL };
+    const waiting = rows.data ?? [];
+    if (!waiting.length) return { ok: true as const, needsConsent: false as const, sent: 0 };
+    const result = await deliverGradeMail(waiting.map((row) => ({
+      to: row.recipient,
+      from: "chyeung@hlc.edu.hk",
+      subject: row.subject,
+      text: row.body,
+    })), data.googleAccessToken, fetch);
+    if (result.sent > 0) {
+      const sentIds = waiting.slice(0, result.sent).map((row) => row.id);
+      await context.supabase.from("grade_notices").update({ status: "sent", sent_at: new Date().toISOString() }).in("id", sentIds);
+    }
+    if (result.ok) return result;
+    return { ...result, blocked: result.blocked || WAITING_MAIL };
   });
 
 export const setRequizDone = createServerFn({ method: "POST" })

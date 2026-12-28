@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Plus, Save } from "lucide-react";
-import { addAssessment, deleteAssessment, getEntrySheet, saveScores } from "@/lib/grading.functions";
+import { latestGoogleAccessToken, supabase } from "@/integrations/supabase/client";
+import { addAssessment, deleteAssessment, getEntrySheet, listWaitingGradeNotices, saveScores, sendWaitingGradeNotices } from "@/lib/grading.functions";
+import { clearGradeNoticeSend, googleRedirectError, readGradeNoticeSend, safeMailError, saveGradeNoticeSend, teacherGradeMailConsent } from "@/lib/google-auth";
 import { useAppState } from "@/lib/app-state";
 import { displayMark, GRADES, KINDS, KIND_LABEL, isGrade, isTestKind, scoreSheetWarning, type Kind } from "@/lib/scoring";
 import { AssessmentName, Empty, PageHeader, tableCls } from "@/components/portal";
@@ -39,7 +41,12 @@ function EntryPage() {
   const saveFn = useServerFn(saveScores);
   const addFn = useServerFn(addAssessment);
   const deleteFn = useServerFn(deleteAssessment);
+  const waitingFn = useServerFn(listWaitingGradeNotices);
+  const sendFn = useServerFn(sendWaitingGradeNotices);
   const sheet = useQuery({ queryKey: ["sheet", classId], queryFn: () => sheetFn({ data: { classId: classId! } }), enabled: !!classId });
+  const waiting = useQuery({ queryKey: ["grade-notices", classId], queryFn: () => waitingFn({ data: { classId: classId! } }), enabled: !!classId });
+  const [mailNote, setMailNote] = useState("");
+  const [sendingMail, setSendingMail] = useState(false);
   const [assessmentId, setAssessmentId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [total, setTotal] = useState("");
@@ -101,11 +108,13 @@ function EntryPage() {
       total: needsTotal ? totalNum : null,
       entries: students.map((s) => { const p = parsed[s.id]; return p?.ok ? { student_id: s.id, grade: p.grade, score: p.score, absent: p.absent } : null; }).filter((x): x is NonNullable<typeof x> => !!x),
     } }),
-    onSuccess: () => {
+    onSuccess: (result) => {
       toast.success(`Saved ${nameDraft.trim()}`);
       setDirty(false);
       qc.invalidateQueries({ queryKey: ["sheet", classId] });
       qc.invalidateQueries({ queryKey: ["view"] });
+      qc.invalidateQueries({ queryKey: ["grade-notices", classId] });
+      if (result.mail.waiting) void sendWaitingMail(result.mail.blocked);
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
   });
@@ -114,9 +123,11 @@ function EntryPage() {
     mutationFn: () => addFn({ data: { classId: classId!, kind: newKind, title: newName.trim(), givenOn: newDate } }),
     onSuccess: async (r) => {
       await qc.invalidateQueries({ queryKey: ["sheet", classId] });
+      await qc.invalidateQueries({ queryKey: ["grade-notices", classId] });
       setAssessmentId(r.id);
       setNewName("");
       toast.success("Assessment added");
+      if (r.mail.waiting) void sendWaitingMail(r.mail.blocked);
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not add assessment"),
   });
@@ -133,6 +144,71 @@ function EntryPage() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not delete the paper"),
   });
 
+  async function askForMailPermission() {
+    if (!classId) return;
+    saveGradeNoticeSend(classId);
+    setMailNote("Google is asking chyeung@hlc.edu.hk to allow sending mail.");
+    const { error } = await supabase.auth.signInWithOAuth(teacherGradeMailConsent(window.location.origin));
+    if (error) {
+      clearGradeNoticeSend();
+      setMailNote(safeMailError(error));
+    }
+  }
+
+  async function sendWaitingMail(fallback?: string | null) {
+    if (!classId || sendingMail) return;
+    setSendingMail(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.provider_token || latestGoogleAccessToken();
+      if (!token) {
+        setMailNote(fallback || "Email is waiting. The paper is saved.");
+        return;
+      }
+      const result = await sendFn({ data: { classId, googleAccessToken: token } });
+      await qc.invalidateQueries({ queryKey: ["grade-notices", classId] });
+      if (result.ok) {
+        setMailNote("");
+        if (result.sent) toast.success(result.sent === 1 ? "Sent 1 class email." : `Sent ${result.sent} class emails.`);
+        return;
+      }
+      if (result.needsConsent) {
+        setMailNote(result.blocked);
+        return;
+      }
+      setMailNote(result.sent ? `Sent ${result.sent}. ${result.blocked}` : result.blocked);
+    } catch (error) {
+      setMailNote(safeMailError(error) || "Email is waiting. The paper is saved.");
+    } finally {
+      setSendingMail(false);
+    }
+  }
+
+  useEffect(() => {
+    const denied = googleRedirectError(window.location.search, window.location.hash);
+    const pending = readGradeNoticeSend();
+    if (denied) {
+      if (pending) clearGradeNoticeSend();
+      setMailNote(denied);
+      return;
+    }
+    if (!pending || pending !== classId) return;
+    let cancel = false;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (cancel) return;
+      const token = data.session?.provider_token || latestGoogleAccessToken();
+      clearGradeNoticeSend();
+      if (!token) {
+        setMailNote("Google did not allow sending mail from chyeung@hlc.edu.hk.");
+        return;
+      }
+      void sendWaitingMail();
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [classId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!classId) return <><PageHeader title="Data Entry" subtitle="Next step: create the class, then come back here to enter marks." /><Empty>No class yet. <Link to="/classes/new" className="font-medium text-primary underline">Add a class</Link> to start.</Empty></>;
 
   const move = (i: number, d: number) => { const el = refs.current[i + d]; if (el) { el.focus(); el.select(); } };
@@ -140,6 +216,16 @@ function EntryPage() {
   return (
     <div className="page-open">
       <PageHeader title="Data Entry" subtitle="Pick an assessment by its name. The category only decides how the mark is scored. Use ↑ ↓ or Enter to move between students." />
+      {(mailNote || (waiting.data?.waiting ?? 0) > 0) && (
+        <div className="mb-4 rounded-md border bg-accent p-4">
+          <p className="text-sm">{mailNote || "Email is waiting. The paper is saved."}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{waiting.data?.waiting ?? 0} class email{(waiting.data?.waiting ?? 0) === 1 ? "" : "s"} waiting. Daily performance and classwork are not emailed. The practice student is left out.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" disabled={sendingMail} onClick={() => void sendWaitingMail(mailNote)}>Send waiting emails</Button>
+            <Button type="button" variant="outline" disabled={sendingMail} onClick={() => void askForMailPermission()}>Allow sending mail</Button>
+          </div>
+        </div>
+      )}
       <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="space-y-4">
           <div className="rounded-lg border bg-card p-3">

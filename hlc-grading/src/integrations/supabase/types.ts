@@ -84,6 +84,16 @@ export type Database = {
           { foreignKeyName: "classwork_answers_question_id_fkey"; columns: ["question_id"]; isOneToOne: false; referencedRelation: "classwork_questions"; referencedColumns: ["id"] },
         ];
       };
+      grade_notices: {
+        Row: { assessment_id: string; body: string; class_id: string; created_at: string; id: string; notice_kind: string; paper_title: string; recipient: string; sent_at: string | null; status: string; student_id: string; student_name: string; subject: string };
+        Insert: { assessment_id: string; body: string; class_id: string; created_at?: string; id?: string; notice_kind: string; paper_title: string; recipient: string; sent_at?: string | null; status?: string; student_id: string; student_name: string; subject: string };
+        Update: { assessment_id?: string; body?: string; class_id?: string; created_at?: string; id?: string; notice_kind?: string; paper_title?: string; recipient?: string; sent_at?: string | null; status?: string; student_id?: string; student_name?: string; subject?: string };
+        Relationships: [
+          { foreignKeyName: "grade_notices_assessment_id_fkey"; columns: ["assessment_id"]; isOneToOne: false; referencedRelation: "assessments"; referencedColumns: ["id"] },
+          { foreignKeyName: "grade_notices_class_id_fkey"; columns: ["class_id"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["id"] },
+          { foreignKeyName: "grade_notices_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+        ];
+      };
       students: {
         Row: { class_id: string; class_label: string | null; class_number: number | null; id: string; last_seen_at: string | null; name: string; practice: boolean; student_number: string };
         Insert: { class_id: string; class_label?: string | null; class_number?: number | null; id?: string; last_seen_at?: string | null; name: string; practice?: boolean; student_number: string };
