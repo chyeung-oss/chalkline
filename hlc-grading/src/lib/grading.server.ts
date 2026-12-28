@@ -45,6 +45,8 @@ export interface PaperStat {
   assessmentId: string;
   mean: number | null;
   sd: number | null;
+  low: number | null;
+  high: number | null;
   n: number;
   fail: number;
   absent: number;
@@ -60,7 +62,7 @@ function byDate(a: Assessment, b: Assessment) {
 function paperRows(assessments: Assessment[], studentId: string, map: ScoreMap, stats: Map<string, PaperStat>) {
   return assessments.filter((a) => studentCanSeePaper(a.kind) && (a.kind === "HW" || isTestKind(a.kind))).sort(byDate).map((a) => {
     const sc = map.get(key(a.id, studentId));
-    const st = stats.get(a.id) ?? { assessmentId: a.id, mean: null, sd: null, n: 0, fail: 0, absent: 0 };
+    const st = stats.get(a.id) ?? { assessmentId: a.id, mean: null, sd: null, low: null, high: null, n: 0, fail: 0, absent: 0 };
     return {
       id: a.id,
       title: a.title,
@@ -72,7 +74,7 @@ function paperRows(assessments: Assessment[], studentId: string, map: ScoreMap, 
       absent: !!sc?.absent,
       pct: entryPct(a, sc),
       average: st.mean,
-      stats: { n: st.n, mean: st.mean, sd: st.sd, fail: st.fail, absent: st.absent },
+      stats: { n: st.n, mean: st.mean, sd: st.sd, low: st.low, high: st.high, fail: st.fail, absent: st.absent },
     };
   });
 }
@@ -241,6 +243,8 @@ export function parsePaperStats(value: Json): PaperStat[] {
       assessmentId: String(field(row, "assessmentId") ?? ""),
       mean: num("mean"),
       sd: num("sd"),
+      low: num("low"),
+      high: num("high"),
       n: Number(field(row, "n") ?? 0),
       fail: Number(field(row, "fail") ?? 0),
       absent: Number(field(row, "absent") ?? 0),

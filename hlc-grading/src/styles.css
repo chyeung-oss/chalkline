@@ -277,6 +277,18 @@
   animation: score-full 0.9s ease-in-out infinite;
 }
 
+.score-circle.score-glow,
+.score-circle.score-low,
+.score-circle.score-full {
+  padding: 0.75rem;
+  border-radius: 9999px;
+}
+
+.score-circle.score-low {
+  color: var(--destructive);
+  border-color: var(--destructive);
+}
+
 @keyframes first-aura {
   0%, 100% {
     background: color-mix(in oklch, var(--accent) 45%, white);

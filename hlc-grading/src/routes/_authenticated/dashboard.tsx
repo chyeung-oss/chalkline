@@ -14,18 +14,18 @@ import { toast } from "sonner";
 import { useView } from "@/lib/app-state";
 import { approveCorrection, deleteCorrectionPhoto, previewCorrectionRow, setCorrectionExcuses, setCorrectionReview } from "@/lib/grading.functions";
 import { copyColumnHandlers } from "@/components/copy-column";
-import { MarkCircle } from "@/components/mark-circle";
 import { PaperFilter } from "@/components/paper-filter";
-import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
+import { Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
+import { ScoreCard } from "@/components/score-card";
 import { ScoreTimeline } from "@/components/score-timeline";
 import { DASHBOARD_PAPER_GROUPS, paperGroup, visiblePapers, type MarkFocus } from "@/lib/paper-filter";
-import { chartLabel, classAverageBeside, compareClassRoster, homeworkLetter, rankingPartText, recentImprovement, teacherOverallOrder, topOverallPlaces } from "@/lib/scoring";
+import { chartLabel, compareClassRoster, homeworkLetter, rankingPartText, recentImprovement, teacherOverallOrder, topOverallPlaces } from "@/lib/scoring";
 import { NonDataState, StudentPageHeading, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { pageMotionAllowed } from "@/lib/visit-motion";
-import { paperScoreEffect, rankingScoreEffect } from "@/lib/paper-effect";
+import { rankingScoreEffect } from "@/lib/paper-effect";
 import { lastOnlineText } from "@/lib/last-online";
 import { cn } from "@/lib/utils";
 
@@ -313,29 +313,12 @@ function PersonalDashboard({ v }: { v: StudentView }) {
       </div>
       <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and your ranking stay for the whole term." />
       <div data-guide="marks-table">
-      <Section title="Marks" note="Homework shows the letter entered for you. A blank homework is not yet entered. Other students' marks stay hidden.">
+      <Section title="Marks" note="Each paper shows your mark in a circle, the total beside it, and the class Low, Mean, and High. Homework shows the letter entered for you. A blank homework is not yet entered. Other students' marks stay hidden.">
         {v.papers.length === 0 ? <Empty>No work yet.</Empty> : shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
-          <div className="overflow-x-auto">
-            <table className={tableCls}>
-              <thead><tr><th className="w-32">Date</th><th>Work</th><th className="w-28 text-center">Score</th><th className="w-36 text-center">Class average</th><th className="w-28 text-center">Total</th></tr></thead>
-              <tbody>
-                {shown.map((p) => (
-                  <tr key={p.id}>
-                    <td className="text-muted-foreground">{formatDate(p.givenOn)}</td>
-                    <td><AssessmentName name={p.title} kind={p.kind} /></td>
-                    <td className="text-center font-medium whitespace-nowrap">
-                      <MarkCircle kind="score" value={<ScoreMark paper={p} text={mark(p)} />} />
-                    </td>
-                    <td className="text-center text-muted-foreground">
-                      <MarkCircle kind="mean" value={classAverageBeside(p.kind, p.total, p.average) ?? "—"} />
-                    </td>
-                    <td className="text-center text-muted-foreground">
-                      <MarkCircle kind="total" value={p.total == null ? "—" : p.total} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="grid gap-4">
+            {shown.map((p) => (
+              <ScoreCard key={p.id} paper={p} date={formatDate(p.givenOn)} mark={mark(p)} />
+            ))}
           </div>
         )}
       </Section>
@@ -344,13 +327,6 @@ function PersonalDashboard({ v }: { v: StudentView }) {
     </div>
     </GuideProvider>
   );
-}
-
-function ScoreMark({ paper, text }: { paper: StudentView["papers"][number]; text: string }) {
-  const effect = paperScoreEffect(paper);
-  if (!effect) return <>{text}</>;
-  const tone = effect === "full" ? "score-full" : effect === "low" ? "score-low" : "score-glow";
-  return <span className={tone}>{text}</span>;
 }
 
 function CorrectionExcuses({ v }: { v: TeacherView }) {
