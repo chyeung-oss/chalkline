@@ -6,7 +6,7 @@ import { topOverallPlaces } from "@/lib/scoring";
 const storedAt = "2026-12-17T17:25:31.702Z";
 
 describe("leaderboard portraits", () => {
-  it("uses the newer stored cartoon and draws it at 32px beside the name", () => {
+  it("uses the newer stored cartoon and draws it at 64px beside the name", () => {
     const portraits = [{ studentNumber: "HLC1", image: "older-file", updatedAt: "2026-12-11T16:47:14.361Z" }];
     const mine = { image: "stored-cartoon", status: "ready" as const, updatedAt: storedAt };
     const own = boardPortrait({ portraits, studentNumber: "hlc1", isMe: true, mine });
@@ -37,7 +37,7 @@ describe("leaderboard portraits", () => {
     expect(view.getByText("Ada")).toBeInTheDocument();
     expect(view.queryByText("Bea")).toBeNull();
     const img = view.container.querySelector("img");
-    expect(img?.className).toContain("size-8");
+    expect(img?.className).toContain("size-16");
     expect(img?.getAttribute("src")).toBe("data:image/jpeg;base64,stored-cartoon");
     expect(view.container.querySelectorAll("img")).toHaveLength(1);
   });
@@ -48,7 +48,7 @@ describe("leaderboard portraits", () => {
     expect(screen.getByText("No icon yet.")).toBeInTheDocument();
     expect(view.container.querySelector("img")).toBeNull();
     expect(view.container.querySelector(".default-icon")?.className).toContain("ring-neutral-400");
-    expect(view.container.querySelector(".default-icon")?.className).toContain("size-8");
+    expect(view.container.querySelector(".default-icon")?.className).toContain("size-16");
   });
 
   it("says Verification in process for a saved photo that is not an AI icon yet, and does not draw the camera photo", () => {

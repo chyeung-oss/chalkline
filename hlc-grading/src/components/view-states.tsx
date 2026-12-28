@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import type { getView } from "@/lib/grading.functions";
-import { StudentPortrait } from "@/components/student-portrait";
+import { PreviewPortrait, StudentPortrait } from "@/components/student-portrait";
 import { Empty, PageHeader } from "./portal";
 import { useAppState } from "@/lib/app-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -40,7 +40,7 @@ export function StudentWelcome({ v }: { v: StudentView }) {
       <PageHeader
         title={`Welcome back ${v.me.name}`}
         subtitle={`${v.me.class_label}, no. ${v.me.class_number}, ${v.cls.name} ${v.cls.term}`}
-        actions={<><StudentClassPicker v={v} />{role === "student" && <StudentPortrait />}</>}
+        actions={<><StudentClassPicker v={v} />{role === "student" ? <StudentPortrait /> : role === "teacher" ? <PreviewPortrait studentNumber={v.me.student_number} /> : null}</>}
       />
       <GuideNote target="welcome" />
       {photoNote ? (

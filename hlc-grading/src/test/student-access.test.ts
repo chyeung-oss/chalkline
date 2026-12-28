@@ -47,4 +47,14 @@ describe("student access", () => {
     expect(migration).toContain("public.is_teacher() and a.kind = 'DAILY'");
     expect(migration).not.toMatch(/update\s+public\.scores/i);
   });
+
+  it("lets the teacher read a previewed student's portrait and leaves student portrait reads unchanged", () => {
+    const preview = readFileSync("supabase/migrations/20261228070000_teacher_preview_portraits.sql", "utf8");
+    expect(preview).toContain("portraits_teacher_select");
+    expect(preview).toContain("portraits_object_teacher_select");
+    expect(preview).toContain("public.is_teacher()");
+    expect(preview).not.toMatch(/update\s+public\.scores/i);
+    expect(migration).toContain("caller_student_number()");
+    expect(migration).toContain("portrait-32.jpg");
+  });
 });

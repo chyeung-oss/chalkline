@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { getListedPortraitIndex, getListedPortraitThumb, getPortrait, savePortrait } from "@/lib/grading.functions";
+import { getListedPortraitIndex, getListedPortraitThumb, getPortrait, getPreviewPortrait, savePortrait } from "@/lib/grading.functions";
 import { useAppState } from "@/lib/app-state";
 import { canSetPortrait } from "@/lib/portrait-gate";
 import { PORTRAIT_EDGE } from "@/lib/portrait";
@@ -17,6 +17,20 @@ export type BoardPicture = { src: string | null; version: string; pending?: bool
 export function useOwnPortrait() {
   const getFn = useServerFn(getPortrait);
   return useQuery({ queryKey: ["portrait"], queryFn: () => getFn(), ...freshPortrait });
+}
+
+/** The picture on a student screen. A teacher preview loads that student's icon, not the teacher's. */
+export function useStudentScreenPortrait(studentNumber: string | null | undefined) {
+  const { role } = useAppState();
+  const own = useOwnPortrait();
+  const previewFn = useServerFn(getPreviewPortrait);
+  const preview = useQuery({
+    queryKey: ["preview-portrait", studentNumber],
+    queryFn: () => previewFn({ data: { studentNumber: studentNumber! } }),
+    enabled: role === "teacher" && !!studentNumber,
+    ...freshPortrait,
+  });
+  return role === "teacher" ? preview : own;
 }
 
 export function useListedPortraits(classId: string) {
@@ -73,32 +87,35 @@ export function boardPortrait(input: {
   return mine ?? listed;
 }
 
+/** Leaderboard pictures are 64px, large enough to see, and still smaller than the 128px welcome picture. */
+export const BOARD_ICON_CLASS = "size-16";
+
 /** Leaderboard default. Drawn in the page. No portrait is generated or stored. */
 export function DefaultIcon() {
   return (
     <span className="inline-flex shrink-0 flex-col items-center gap-0.5">
       <span
-        className="default-icon inline-flex size-8 shrink-0 items-center justify-center rounded-sm bg-neutral-300 text-[8px] font-semibold leading-none text-neutral-600 ring-2 ring-neutral-400"
+        className={`default-icon inline-flex ${BOARD_ICON_CLASS} shrink-0 items-center justify-center rounded-md bg-neutral-300 text-sm font-semibold leading-none text-neutral-600 ring-2 ring-neutral-400`}
         aria-hidden="true"
       >
         HLC
       </span>
-      <span className="max-w-[4.5rem] text-center text-[10px] leading-tight text-muted-foreground">No icon yet.</span>
+      <span className="max-w-[5.5rem] text-center text-xs leading-tight text-muted-foreground">No icon yet.</span>
     </span>
   );
 }
 
-/** 32px, smaller than the 128px picture beside Welcome back. A missing photo uses the gray HLC default. A saved photo waiting for the AI icon says Verification in process. */
+/** 64px, smaller than the 128px picture beside Welcome back. A missing photo uses the gray HLC default. A saved photo waiting for the AI icon says Verification in process. */
 export function PortraitMark({ src, version, pending = false }: { src: string | null; version?: string; pending?: boolean }) {
   if (pending) {
     return (
-      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border bg-muted px-0.5 text-center text-[7px] font-medium leading-tight">
+      <span className={`inline-flex ${BOARD_ICON_CLASS} shrink-0 items-center justify-center rounded-md border bg-muted px-1 text-center text-[10px] font-medium leading-tight`}>
         Verification in process.
       </span>
     );
   }
   if (!src) return <DefaultIcon />;
-  return <img key={version ?? src} src={src} alt="" loading="lazy" className="size-8 shrink-0 rounded-sm object-cover" />;
+  return <img key={version ?? src} src={src} alt="" loading="lazy" className={`${BOARD_ICON_CLASS} shrink-0 rounded-md object-cover`} />;
 }
 
 const GUIDE = ["Face the camera", "Face inside the frame", "Good light", "Hold still"] as const;
@@ -227,6 +244,32 @@ function saveMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : "Could not save your picture.";
   if (message.includes("invalid_type") || message.includes("expected object")) return "Could not save your picture.";
   return message;
+}
+
+/** Read-only welcome picture for the teacher student view. Same icon rules as the student. */
+export function PreviewPortrait({ studentNumber }: { studentNumber: string }) {
+  const portrait = useStudentScreenPortrait(studentNumber);
+  const pending = portrait.data?.status === "pending";
+  const src = pending ? null : portraitSrc(portrait.data?.image);
+  return (
+    <div data-guide="profile-photo" className="flex max-w-40 flex-col items-end gap-1">
+      {pending ? (
+        <span className="inline-flex size-32 items-center justify-center rounded-md border bg-muted px-3 text-center text-sm font-medium">Verification in process.</span>
+      ) : src ? (
+        <img src={src} alt="" className="size-32 rounded-md object-cover" />
+      ) : (
+        <>
+          <span
+            className="default-icon inline-flex size-32 shrink-0 items-center justify-center rounded-md bg-neutral-300 text-lg font-semibold leading-none text-neutral-600 ring-2 ring-neutral-400"
+            aria-hidden="true"
+          >
+            HLC
+          </span>
+          <span className="text-center text-sm text-muted-foreground">No icon yet.</span>
+        </>
+      )}
+    </div>
+  );
 }
 
 export function StudentPortrait() {

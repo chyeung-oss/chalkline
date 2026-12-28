@@ -71,20 +71,35 @@ export const getPrintMarks = createServerFn({ method: "GET" })
     return classes;
   });
 
+const emptyPortrait = { image: null as string | null, status: "ready" as const, updatedAt: null as string | null };
+
+async function portraitForNumber(supabase: SupabaseClient<Database>, studentNumber: string) {
+  const variants = [...new Set([studentNumber, studentNumber.toLowerCase(), studentNumber.toUpperCase()])];
+  const row = await supabase.from("portraits").select("storage_path,status,updated_at,student_number").in("student_number", variants).limit(1).maybeSingle();
+  if (row.error || !row.data) return emptyPortrait;
+  if (row.data.status === "pending") return { image: null, status: "pending" as const, updatedAt: row.data.updated_at };
+  const file = await supabase.storage.from("portraits").download(row.data.storage_path, { cacheNonce: row.data.updated_at }, { cache: "no-store" });
+  if (file.error || !file.data) return { image: null, status: "ready" as const, updatedAt: row.data.updated_at };
+  const bytes = new Uint8Array(await file.data.arrayBuffer());
+  return { image: Buffer.from(bytes).toString("base64"), status: "ready" as const, updatedAt: row.data.updated_at };
+}
+
 /** The signed-in student's own cartoon. No student id is accepted, so nobody else's picture can be asked for. */
 export const getPortrait = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const id = who(context);
-    const empty = { image: null as string | null, status: "ready" as const, updatedAt: null as string | null };
-    if (id.role !== "student" || !id.studentNumber) return empty;
-    const row = await context.supabase.from("portraits").select("storage_path,status,updated_at").eq("student_number", id.studentNumber).maybeSingle();
-    if (row.error || !row.data) return empty;
-    if (row.data.status === "pending") return { image: null, status: "pending" as const, updatedAt: row.data.updated_at };
-    const file = await context.supabase.storage.from("portraits").download(row.data.storage_path, { cacheNonce: row.data.updated_at }, { cache: "no-store" });
-    if (file.error || !file.data) return { image: null, status: "ready" as const, updatedAt: row.data.updated_at };
-    const bytes = new Uint8Array(await file.data.arrayBuffer());
-    return { image: Buffer.from(bytes).toString("base64"), status: "ready" as const, updatedAt: row.data.updated_at };
+    if (id.role !== "student" || !id.studentNumber) return emptyPortrait;
+    return portraitForNumber(context.supabase, id.studentNumber);
+  });
+
+/** The previewed student's picture, for the teacher student view. A pending photo stays hidden. */
+export const getPreviewPortrait = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ studentNumber: z.string().min(1).max(40) }).parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    return portraitForNumber(context.supabase, data.studentNumber);
   });
 
 async function listedPortraitRows(context: { supabase: Parameters<typeof loadClass>[0]; role: string }, classId: string) {

@@ -74,4 +74,4 @@ export function RankBadge({ rank }: { rank: number }) {
   );
 }
 
-export const tableCls = "w-full text-base leading-6 [&_th]:border-b [&_th]:px-3 [&_th]:py-3 [&_th]:text-sm [&_th]:font-medium [&_th]:text-muted-foreground [&_td]:border-b [&_td]:px-3 [&_td]:py-3 [&_tr:last-child_td]:border-b-0";
+export const tableCls = "w-full text-base leading-6 [&_th]:border-b [&_th]:px-3 [&_th]:py-3 [&_th]:align-middle [&_th]:text-sm [&_th]:font-medium [&_th]:text-muted-foreground [&_td]:border-b [&_td]:px-3 [&_td]:py-3 [&_td]:align-middle [&_tr:last-child_td]:border-b-0";

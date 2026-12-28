@@ -233,17 +233,23 @@
 }
 
 .score-glow {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0.1rem 0.35rem;
   border-radius: 0.4rem;
+  vertical-align: middle;
   box-shadow: 0 0 12px 2px color-mix(in oklch, var(--primary) 45%, transparent);
   background: color-mix(in oklch, var(--accent) 70%, white);
 }
 
 .score-low {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0.1rem 0.35rem;
   border-radius: 0.4rem;
+  vertical-align: middle;
   color: var(--destructive);
   background: color-mix(in oklch, var(--destructive) 14%, white);
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--destructive) 55%, transparent);
@@ -261,9 +267,12 @@
 }
 
 .score-full {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0.1rem 0.35rem;
   border-radius: 0.4rem;
+  vertical-align: middle;
   color: var(--foreground);
   animation: score-full 0.9s ease-in-out infinite;
 }
