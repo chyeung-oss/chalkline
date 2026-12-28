@@ -57,4 +57,13 @@ describe("student access", () => {
     expect(migration).toContain("caller_student_number()");
     expect(migration).toContain("portrait-32.jpg");
   });
+
+  it("adds class Low and High to paper stats and still leaves the practice student out", () => {
+    const stats = readFileSync("supabase/migrations/20261228080000_paper_stats_low_high.sql", "utf8");
+    expect(stats).toContain("min(p.pct) as low");
+    expect(stats).toContain("max(p.pct) as high");
+    expect(stats).toContain("practice = false");
+    expect(stats).toContain("public.is_teacher() and a.kind = 'DAILY'");
+    expect(stats).not.toMatch(/update\s+public\.scores/i);
+  });
 });

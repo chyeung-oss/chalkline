@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, compareClassRoster, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, displayMark, examPercentLabel, passCheerLines, rankingPartText, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, studentCanSeePaper, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, teacherOverallOrder, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, compareClassRoster, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, classRangeBar, displayMark, examPercentLabel, passCheerLines, rankingPartText, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, studentCanSeePaper, studentMarkPercent, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, teacherOverallOrder, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("scores a blank mock and daily as 0, so A2 is earned times 2", () => {
@@ -395,7 +395,20 @@ describe("scoring rules", () => {
       { assessment_id: "p", student_id: "a", grade: null, score: 8, absent: false, requiz_done: false },
       { assessment_id: "p", student_id: "m", grade: null, score: 0, absent: false, requiz_done: false },
     ]);
-    expect(assessmentStats(paper, [real, dummy], map)).toMatchObject({ n: 1, mean: 80, absent: 0 });
+    expect(assessmentStats(paper, [real, dummy], map)).toMatchObject({ n: 1, mean: 80, low: 80, high: 80, absent: 0 });
+    const spread = buildScoreMap([
+      { assessment_id: "p", student_id: "a", grade: null, score: 6, absent: false, requiz_done: false },
+      { assessment_id: "p", student_id: "b", grade: null, score: 10, absent: false, requiz_done: false },
+      { assessment_id: "p", student_id: "m", grade: null, score: 0, absent: false, requiz_done: false },
+    ]);
+    const other: Student = { id: "b", student_number: "HLC230010", class_label: "S4A", class_number: 2, name: "Ken" };
+    expect(assessmentStats(paper, [real, other, dummy], spread)).toMatchObject({ n: 2, low: 60, high: 100, mean: 80 });
+    expect(studentMarkPercent({ kind: "SQ", absent: false, grade: null, score: 18, total: 20 })).toBe(90);
+    expect(studentMarkPercent({ kind: "HW", absent: false, grade: "A-", score: null, total: null })).toBe(90);
+    expect(studentMarkPercent({ kind: "SQ", absent: true, grade: null, score: null, total: 20 })).toBeNull();
+    expect(classRangeBar(40, 70, 100, 90)).toMatchObject({ low: 0, high: 100 });
+    expect(classRangeBar(40, 70, 100, 90)?.mine).toBeCloseTo((50 / 60) * 100);
+    expect(classRangeBar(null, 70, 100, 90)).toBeNull();
     const fail: Assessment = { id: "q", kind: "CQ", title: "Chapter 1 CQ", total: 28, position: 2 };
     const failMap = buildScoreMap([{ assessment_id: "q", student_id: "m", grade: null, score: 10, absent: false, requiz_done: false }]);
     const items = requizItems([fail], [dummy], failMap);

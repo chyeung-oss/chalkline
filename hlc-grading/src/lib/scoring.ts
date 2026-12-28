@@ -206,6 +206,24 @@ export function classAverageBeside(kind: Kind, total: number | null, meanPercent
   return `${displayMark(meanPercent)}%`;
 }
 
+/** The student's own mark as a percentage, for placing it on the class Low–High bar. ABS and a blank mark stay off the bar. */
+export function studentMarkPercent(paper: { kind: Kind; absent: boolean; grade: string | null; score: number | null; total: number | null }): number | null {
+  if (paper.absent) return null;
+  if (paper.kind === "HW") return isGrade(paper.grade) ? GRADE_VALUE[paper.grade] : null;
+  if (paper.score == null || paper.total == null || !(paper.total > 0)) return null;
+  return (paper.score / paper.total) * 100;
+}
+
+/** Place Low, Mean, High, and the student's mark on a 0–100 track. The track grows if a practice mark sits outside the class range. */
+export function classRangeBar(low: number | null, mean: number | null, high: number | null, mine: number | null): { low: number; mean: number | null; high: number; mine: number | null } | null {
+  if (low == null || high == null) return null;
+  const start = mine == null ? low : Math.min(low, mine);
+  const end = mine == null ? high : Math.max(high, mine);
+  const span = end - start;
+  const at = (value: number) => span === 0 ? 50 : ((value - start) / span) * 100;
+  return { low: at(low), mean: mean == null ? null : at(mean), high: at(high), mine: mine == null ? null : at(mine) };
+}
+
 export function computeA2(
   components: Record<keyof typeof CA_WEIGHTS, number | null>,
   weights?: Partial<Record<keyof typeof CA_WEIGHTS, number>>,
@@ -412,7 +430,7 @@ export function quizAbsence(assessments: Assessment[], studentId: string, map: S
   return { absent, sat, pct: counted === 0 ? null : (absent / counted) * 100 };
 }
 
-export interface Stats { n: number; mean: number | null; sd: number | null; fail: number; absent: number }
+export interface Stats { n: number; mean: number | null; sd: number | null; low: number | null; high: number | null; fail: number; absent: number }
 export function assessmentStats(a: Assessment, students: Student[], map: ScoreMap): Stats {
   const vals: number[] = [];
   let absent = 0;
@@ -423,7 +441,9 @@ export function assessmentStats(a: Assessment, students: Student[], map: ScoreMa
   }
   const mean = avg(vals);
   const sd = mean == null ? null : Math.sqrt(vals.reduce((p, v) => p + (v - mean) ** 2, 0) / vals.length);
-  return { n: vals.length, mean, sd, fail: vals.filter((v) => v < 50).length, absent };
+  const low = vals.length === 0 ? null : Math.min(...vals);
+  const high = vals.length === 0 ? null : Math.max(...vals);
+  return { n: vals.length, mean, sd, low, high, fail: vals.filter((v) => v < 50).length, absent };
 }
 
 /** Honors quizzes leaderboard only. A chapter-quiz top-three place counts for 3 and a section-quiz place for 2. The dashboard ranking uses the report-card overall instead. */
