@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { createdGradeNotices, gradeNoticeMessage, savedGradeNotices } from "@/lib/grade-notice";
+import { classMailRecipientAllowed, createdGradeNotices, gradeNoticeMessage, savedGradeNotices } from "@/lib/grade-notice";
 import { deliverGradeMail, studentSignInOptions, teacherGradeMailConsent, teacherMailConsent, GMAIL_SEND_SCOPE, HLC_GOOGLE_CLIENT_ID } from "@/lib/google-auth";
 
 const students = [
   { id: "s1", name: "CHAN Tai Man", student_number: "HLC230009" },
   { id: "s2", name: "LEE Siu Ming", student_number: "HLC230010" },
   { id: "m", name: "Math Test", student_number: "math", practice: true },
+];
+const trialClass = { name: "TRIAL", term: "T1" };
+const s4aClass = { name: "S4A", term: "T1" };
+const trialStudents = [
+  { id: "trial", name: "Trial Account", student_number: "math", practice: false },
 ];
 
 const token = "ya29.teacher-mail-token-example";
@@ -49,22 +54,45 @@ describe("class grade notices", () => {
     });
   });
 
-  it("emails every class student when a paper is created, including student number math", () => {
-    const notices = createdGradeNotices({ kind: "CQ", title: "Chapter 1 CQ" }, students);
-    expect(notices.map((notice) => notice.to)).toEqual(["HLC230009@hlc.edu.hk", "HLC230010@hlc.edu.hk", "math@hlc.edu.hk"]);
+  it("emails every class student when a paper is created, and leaves S4A math out", () => {
+    const notices = createdGradeNotices({ kind: "CQ", title: "Chapter 1 CQ" }, students, s4aClass);
+    expect(notices.map((notice) => notice.to)).toEqual(["HLC230009@hlc.edu.hk", "HLC230010@hlc.edu.hk"]);
     expect(notices.every((notice) => notice.subject === "Assignment created: Chapter 1 CQ")).toBe(true);
-    expect(notices[2]).toMatchObject({
-      to: "math@hlc.edu.hk",
-      subject: "Assignment created: Chapter 1 CQ",
-      text: "Dear Math Test,\n\nChapter 1 CQ has been created. You can open the grading portal to see it.\n\nBest regards,\nMr. Yeung",
-    });
-    expect(createdGradeNotices({ kind: "DAILY", title: "Daily performance" }, students)).toEqual([]);
-    expect(createdGradeNotices({ kind: "CQ", title: "Chapter 1 CQ" }, [
-      { id: "trial", name: "Trial Account", student_number: "math", practice: false },
-    ]).map((notice) => notice.to)).toEqual(["math@hlc.edu.hk"]);
+    expect(createdGradeNotices({ kind: "DAILY", title: "Daily performance" }, students, s4aClass)).toEqual([]);
     expect(createdGradeNotices({ kind: "CQ", title: "Chapter 1 CQ" }, [
       { id: "p", name: "Practice Row", student_number: "HLC230099", practice: true },
-    ])).toEqual([]);
+    ], s4aClass)).toEqual([]);
+    expect(classMailRecipientAllowed("math@hlc.edu.hk", s4aClass)).toBe(false);
+    expect(classMailRecipientAllowed("HLC230009@hlc.edu.hk", s4aClass)).toBe(true);
+  });
+
+  it("treats Trial T1 math as a normal student for created, graded, and changed letters", () => {
+    const created = createdGradeNotices({ kind: "CQ", title: "Chapter 1 CQ" }, trialStudents, trialClass);
+    expect(created).toMatchObject([{
+      to: "math@hlc.edu.hk",
+      subject: "Assignment created: Chapter 1 CQ",
+      text: "Dear Trial Account,\n\nChapter 1 CQ has been created. You can open the grading portal to see it.\n\nBest regards,\nMr. Yeung",
+    }]);
+    expect(createdGradeNotices({ kind: "DAILY", title: "Daily performance" }, trialStudents, trialClass)).toEqual([]);
+    const graded = savedGradeNotices(
+      { kind: "SQ", title: "SQ 1" },
+      trialStudents,
+      [],
+      [{ student_id: "trial", grade: null, score: 18, absent: false }],
+      trialClass,
+    );
+    expect(graded).toMatchObject([{ to: "math@hlc.edu.hk", kind: "graded", subject: "Assignment graded: SQ 1" }]);
+    expect(graded[0]?.text).toContain("Your mark is 18.");
+    const changed = savedGradeNotices(
+      { kind: "SQ", title: "SQ 1" },
+      trialStudents,
+      [{ student_id: "trial", grade: null, score: 18, absent: false }],
+      [{ student_id: "trial", grade: null, score: 16, absent: false }],
+      trialClass,
+    );
+    expect(changed).toMatchObject([{ to: "math@hlc.edu.hk", kind: "changed", subject: "Score changed: SQ 1" }]);
+    expect(changed[0]?.text).toContain("Your mark is now 16.");
+    expect(classMailRecipientAllowed("math@hlc.edu.hk", trialClass)).toBe(true);
   });
 
   it("emails graded marks first, then only the student whose score changed", () => {
@@ -77,13 +105,12 @@ describe("class grade notices", () => {
         { student_id: "s2", grade: null, score: 12, absent: false },
         { student_id: "m", grade: null, score: 20, absent: false },
       ],
+      s4aClass,
     );
     expect(first.map((notice) => [notice.to, notice.kind, notice.subject])).toEqual([
       ["HLC230009@hlc.edu.hk", "graded", "Assignment graded: SQ 1"],
       ["HLC230010@hlc.edu.hk", "graded", "Assignment graded: SQ 1"],
-      ["math@hlc.edu.hk", "graded", "Assignment graded: SQ 1"],
     ]);
-    expect(first[2]?.text).toContain("Your mark is 20.");
     const later = savedGradeNotices(
       { kind: "SQ", title: "SQ 1" },
       students,
@@ -97,18 +124,17 @@ describe("class grade notices", () => {
         { student_id: "s2", grade: null, score: 12, absent: false },
         { student_id: "m", grade: null, score: 18, absent: false },
       ],
+      s4aClass,
     );
-    expect(later.map((notice) => [notice.to, notice.kind, notice.subject])).toEqual([
-      ["HLC230009@hlc.edu.hk", "changed", "Score changed: SQ 1"],
-      ["math@hlc.edu.hk", "changed", "Score changed: SQ 1"],
-    ]);
+    expect(later).toHaveLength(1);
+    expect(later[0]).toMatchObject({ to: "HLC230009@hlc.edu.hk", kind: "changed", subject: "Score changed: SQ 1" });
     expect(later[0]?.text).toContain("Your mark is now 16.");
-    expect(later[1]?.text).toContain("Your mark is now 18.");
     expect(savedGradeNotices(
       { kind: "DAILY", title: "Daily performance" },
       students,
       [],
       [{ student_id: "m", grade: null, score: 8, absent: false }],
+      s4aClass,
     )).toEqual([]);
   });
 
@@ -136,7 +162,7 @@ describe("class grade notices", () => {
       const disabled = "Gmail API has not been used in project 193381615172 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/gmail.googleapis.com/overview?project=193381615172 then retry.";
       return { status: 403, body: { error: { message: disabled, status: "PERMISSION_DENIED" } } };
     });
-    const created = createdGradeNotices({ kind: "HW", title: "Homework 1" }, students)[0]!;
+    const created = createdGradeNotices({ kind: "HW", title: "Homework 1" }, students, s4aClass)[0]!;
     const result = await deliverGradeMail([{ to: created.to, from: created.from, subject: created.subject, text: created.text }], token, fetcher);
     expect(result).toEqual({
       ok: false,

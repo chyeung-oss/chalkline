@@ -5,7 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { combinePages, CORRECTION_EXCUSED, CORRECTION_SUBMITTED, correctionOutcome, correctionPaperStatus, correctionStudentLine, groupDetention, hesTeacherLine, hongKongToday, inspectCorrectionBytes, photoFromVerdict, reviewMark, smallCorrectionPreview, storedMark, type HesReason, type PhotoCheck, type ReviewMark } from "./correction";
 import { buildStudentView, buildStudentViewSafe, buildTeacherView, listedPortraitNumbers, loadClass, parseHighlight, parsePaperStats } from "./grading.server";
-import { createdGradeNotices, savedGradeNotices, type PreparedGradeNotice } from "./grade-notice";
+import { classMailRecipientAllowed, createdGradeNotices, savedGradeNotices, type GradeNoticeClass, type PreparedGradeNotice } from "./grade-notice";
 import { deliverGradeMail, deliverRequizMail } from "./google-auth";
 import { canReplacePortrait, portraitSaveImage } from "./portrait-gate";
 import { fitPortraitJpeg, portraitFilePath, portraitThumbPath } from "./portrait";
@@ -391,6 +391,12 @@ async function classNoticeStudents(db: SupabaseClient<Database>, classId: string
   return rows.data ?? [];
 }
 
+async function classNoticeClass(db: SupabaseClient<Database>, classId: string): Promise<GradeNoticeClass | null> {
+  const row = await db.from("classes").select("name,term").eq("id", classId).maybeSingle();
+  if (row.error || !row.data) return null;
+  return { name: row.data.name, term: row.data.term };
+}
+
 async function storeNotices(db: SupabaseClient<Database>, classId: string, assessmentId: string, notices: PreparedGradeNotice[]): Promise<NoticeMail> {
   if (!notices.length) return { waiting: 0, blocked: null };
   const saved = await db.from("grade_notices").insert(notices.map((notice) => ({
@@ -413,7 +419,8 @@ async function queueCreatedNotices(db: SupabaseClient<Database>, classId: string
   try {
     const students = await classNoticeStudents(db, classId);
     if (!students) return { waiting: 0, blocked: WAITING_MAIL };
-    return storeNotices(db, classId, assessmentId, createdGradeNotices({ kind, title }, students));
+    const cls = await classNoticeClass(db, classId);
+    return storeNotices(db, classId, assessmentId, createdGradeNotices({ kind, title }, students, cls));
   } catch {
     return { waiting: 0, blocked: WAITING_MAIL };
   }
@@ -431,11 +438,13 @@ async function queueSavedNotices(
   try {
     const students = await classNoticeStudents(db, classId);
     if (!students) return { waiting: 0, blocked: WAITING_MAIL };
+    const cls = await classNoticeClass(db, classId);
     return storeNotices(db, classId, assessmentId, savedGradeNotices(
       { kind, title },
       students,
       previous.map((row) => ({ ...row, score: row.score == null ? null : Number(row.score) })),
       next,
+      cls,
     ));
   } catch {
     return { waiting: 0, blocked: WAITING_MAIL };
@@ -449,7 +458,9 @@ export const listWaitingGradeNotices = createServerFn({ method: "GET" })
     mustTeach(context);
     const rows = await context.supabase.from("grade_notices").select("id,recipient,student_name,paper_title,subject,body,notice_kind,created_at").eq("class_id", data.classId).eq("status", "waiting").order("created_at");
     if (rows.error) return { waiting: 0, notices: [] as { id: string; recipient: string; student_name: string; paper_title: string; subject: string; body: string; notice_kind: string }[] };
-    return { waiting: rows.data?.length ?? 0, notices: rows.data ?? [] };
+    const cls = await classNoticeClass(context.supabase, data.classId);
+    const notices = (rows.data ?? []).filter((row) => classMailRecipientAllowed(row.recipient, cls));
+    return { waiting: notices.length, notices };
   });
 
 function gradeMailToken(d: unknown) {
@@ -468,7 +479,8 @@ export const sendWaitingGradeNotices = createServerFn({ method: "POST" })
     mustTeach(context);
     const rows = await context.supabase.from("grade_notices").select("id,recipient,subject,body").eq("class_id", data.classId).eq("status", "waiting").order("created_at").limit(100);
     if (rows.error) return { ok: false as const, needsConsent: false, sent: 0, blocked: WAITING_MAIL };
-    const waiting = rows.data ?? [];
+    const cls = await classNoticeClass(context.supabase, data.classId);
+    const waiting = (rows.data ?? []).filter((row) => classMailRecipientAllowed(row.recipient, cls));
     if (!waiting.length) return { ok: true as const, needsConsent: false as const, sent: 0 };
     const result = await deliverGradeMail(waiting.map((row) => ({
       to: row.recipient,
