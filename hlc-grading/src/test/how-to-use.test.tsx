@@ -48,7 +48,7 @@ describe("How to use", () => {
     const honors = show("student", "honors");
     fireEvent.click(screen.getByRole("button", { name: "How to use" }));
     expect(screen.getByText("This page is the quizzes leaderboard. The heading is Quizzes leaderboard. You see the top three names. Each name has a Chapter count and a Section count. You see names for the top places. You do not see their scores.")).toBeInTheDocument();
-    expect(screen.getByText("A small cartoon, 32px, sits beside a name here when that student has an AI icon. A saved photo that is not an icon yet says Verification in process. A student with no photo shows a gray HLC icon and No icon yet.")).toBeInTheDocument();
+    expect(screen.getByText("A cartoon, 64px, sits beside a name here when that student has an AI icon. A saved photo that is not an icon yet says Verification in process. A student with no photo shows a gray HLC icon and No icon yet.")).toBeInTheDocument();
     honors.unmount();
     show("student", "quizzes");
     fireEvent.click(screen.getByRole("button", { name: "How to use" }));

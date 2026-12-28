@@ -6,7 +6,7 @@ import { AssessmentName, Empty, PageHeader, RankBadge, Section, fmt, tableCls } 
 import { NonDataState, StudentPageHeading, StudentWelcome, type StudentView, type TeacherView } from "@/components/view-states";
 import { paperGroup, visiblePapers } from "@/lib/paper-filter";
 import { KIND_LABEL, type Kind } from "@/lib/scoring";
-import { PortraitMark, boardPortrait, useListedPortraits, useOwnPortrait, type BoardPicture } from "@/components/student-portrait";
+import { PortraitMark, boardPortrait, useListedPortraits, useStudentScreenPortrait, type BoardPicture } from "@/components/student-portrait";
 import { HonorsArt, HonorsEmptyArt } from "@/components/page-art";
 import { GuideNote } from "@/components/guide-note";
 import { HowToUse } from "@/components/how-to-use";
@@ -32,7 +32,7 @@ function Board({ rows, note, portraitFor, illustrated, play = false, glowFirst =
       {top.length === 0 ? <Empty {...(illustrated ? { art: <HonorsEmptyArt /> } : {})}>No placements yet.</Empty> : (
         <ol>
           {top.map((r, i) => (
-            <li key={i} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-4 last:border-b-0", r.rank === 1 && "border-l-4 border-l-primary pl-4", r.isMe && "text-primary")}>
+            <li key={i} className={cn("flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 border-b py-4 last:border-b-0", r.rank === 1 && "border-l-4 border-l-primary pl-4", r.isMe && "text-primary")}>
               <RankBadge rank={r.rank} />
               <PortraitMark {...(portraitFor?.(r) ?? { src: null })} />
               <span className={cn("min-w-0 flex-1 basis-40 text-base", r.rank === 1 ? "font-semibold" : "font-medium", glowFirst && r.rank === 1 && "first-aura")}>{r.name}{r.isMe ? " (you)" : ""}</span>
@@ -204,7 +204,7 @@ function StudentHonors({ v }: { v: StudentView }) {
 }
 
 function StudentHonorsBody({ v }: { v: StudentView }) {
-  const portrait = useOwnPortrait();
+  const portrait = useStudentScreenPortrait(v.me.student_number);
   const portraits = useListedPortraits(v.cls.id);
   const [play] = useState(() => pageMotionAllowed());
   const [selected, setSelected] = useState<string[]>([]);

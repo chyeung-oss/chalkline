@@ -5,6 +5,23 @@ export function columnCopyText(values: readonly string[]): string {
   return values.join("\n");
 }
 
+/** Copy one ranking column. Selecting or copying takes only these stored values. */
+export function copyColumnHandlers(values: readonly string[]) {
+  const text = columnCopyText(values);
+  return {
+    text,
+    onPointerDown: (event: { preventDefault: () => void }) => {
+      event.preventDefault();
+      void navigator.clipboard?.writeText(text);
+    },
+    onCopy: (event: { preventDefault: () => void; stopPropagation: () => void; clipboardData?: { setData: (type: string, value: string) => void } | null }) => {
+      event.preventDefault();
+      event.stopPropagation();
+      event.clipboardData?.setData("text/plain", text);
+    },
+  };
+}
+
 /** A mark column. Selecting or copying it takes only these values. Shown marks may count up or glow. */
 export function CopyColumn({ label, values, shown }: { label: string; values: readonly string[]; shown?: readonly ReactNode[] }) {
   const valuesRef = useRef<HTMLDivElement>(null);

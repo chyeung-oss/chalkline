@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CountMark } from "@/components/count-mark";
 import { GuideNote } from "@/components/guide-note";
 import { HowToUse } from "@/components/how-to-use";
@@ -6,14 +6,15 @@ import { GuideProvider } from "@/lib/guide-state";
 import { HonorCounts } from "@/components/honor-counts";
 import { ReportCardArt } from "@/components/page-art";
 import { PassLine } from "@/components/pass-line";
-import { PortraitMark, boardPortrait, useListedPortraits, useOwnPortrait } from "@/components/student-portrait";
+import { PortraitMark, boardPortrait, useListedPortraits, useStudentScreenPortrait } from "@/components/student-portrait";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { useView } from "@/lib/app-state";
 import { approveCorrection, deleteCorrectionPhoto, previewCorrectionRow, setCorrectionExcuses, setCorrectionReview } from "@/lib/grading.functions";
-import { CopyColumn } from "@/components/copy-column";
+import { copyColumnHandlers } from "@/components/copy-column";
+import { MarkCircle } from "@/components/mark-circle";
 import { PaperFilter } from "@/components/paper-filter";
 import { AssessmentName, Empty, PageHeader, Section, fmt, placeWord, tableCls } from "@/components/portal";
 import { ScoreTimeline } from "@/components/score-timeline";
@@ -62,28 +63,11 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
       <PageHeader title="Dashboard" subtitle={`${v.cls.name} ${v.cls.term}. The report-card ranking, lowest first, then absence and the continuous mark. Choose a student above to open that student's own dashboard.`} />
       <Section title="Overall ranking" note="Every real student, lowest overall first. Last online is Hong Kong time. A1, A2, A3, and Overall are each out of 200. Select one of those columns to copy only its values.">
         {overall.length === 0 ? <Empty>No students yet.</Empty> : (
-          <div className="overflow-x-auto">
-            <div className="flex min-w-[64rem] items-start gap-4">
-              <div className="grid min-w-0 flex-1 grid-cols-[minmax(8rem,1.4fr)_minmax(12rem,1.2fr)_5rem_6.5rem] gap-x-3">
-                <div className="select-none border-b py-2 text-sm text-muted-foreground">Name</div>
-                <div className="select-none border-b py-2 text-sm text-muted-foreground">Last online</div>
-                <div className="select-none border-b py-2 text-sm text-muted-foreground">Class</div>
-                <div className="select-none border-b py-2 text-right text-sm text-muted-foreground">Class number</div>
-                {overall.map((row) => (
-                  <div key={row.studentId} className="col-span-4 grid grid-cols-subgrid">
-                    <div className="select-none border-b py-2 font-medium">{row.name}</div>
-                    <div className="select-none border-b py-2 text-sm text-muted-foreground">{lastOnlineText(lastSeen.get(row.studentId))}</div>
-                    <div className="select-none border-b py-2">{row.classLabel}</div>
-                    <div className="select-none border-b py-2 text-right tabular-nums">{row.classNumber}</div>
-                  </div>
-                ))}
-              </div>
-              <CopyColumn label="A1" values={overall.map((row) => rankingPartText(row.a1, "pending"))} shown={overall.map((row) => <RankingMark key={row.studentId} value={row.a1} missing="pending" play={play} />)} />
-              <CopyColumn label="A2" values={overall.map((row) => rankingPartText(row.a2, "pending"))} shown={overall.map((row) => <RankingMark key={row.studentId} value={row.a2} missing="pending" play={play} />)} />
-              <CopyColumn label="A3" values={overall.map((row) => rankingPartText(row.a3, "pending"))} shown={overall.map((row) => <RankingMark key={row.studentId} value={row.a3} missing="pending" play={play} />)} />
-              <CopyColumn label="Overall" values={overall.map((row) => rankingPartText(row.overall, "blank"))} shown={overall.map((row) => <RankingMark key={row.studentId} value={row.overall} missing="blank" play={play} />)} />
-            </div>
-          </div>
+          <TeacherRankingTable
+            play={play}
+            lastSeen={lastSeen}
+            rows={overall}
+          />
         )}
       </Section>
       <CorrectionExcuses v={v} />
@@ -158,6 +142,83 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
   );
 }
 
+function RankingScoreCell({ label, values, children }: { label: string; values: readonly string[]; children: ReactNode }) {
+  const copy = copyColumnHandlers(values);
+  return (
+    <td
+      className="cursor-copy text-right font-medium tabular-nums"
+      onPointerDown={copy.onPointerDown}
+      onCopy={copy.onCopy}
+      aria-label={label}
+    >
+      <span className="inline-flex min-h-8 items-center justify-end">{children}</span>
+    </td>
+  );
+}
+
+function TeacherRankingTable({
+  rows,
+  lastSeen,
+  play,
+}: {
+  rows: ReturnType<typeof teacherOverallOrder>;
+  lastSeen: Map<string, string | null>;
+  play: boolean;
+}) {
+  const columns = [
+    { label: "A1", missing: "pending" as const, pick: (row: (typeof rows)[number]) => row.a1 },
+    { label: "A2", missing: "pending" as const, pick: (row: (typeof rows)[number]) => row.a2 },
+    { label: "A3", missing: "pending" as const, pick: (row: (typeof rows)[number]) => row.a3 },
+    { label: "Overall", missing: "blank" as const, pick: (row: (typeof rows)[number]) => row.overall },
+  ];
+  return (
+    <div className="overflow-x-auto">
+      <table className={`${tableCls} min-w-[64rem]`}>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Last online</th>
+            <th>Class</th>
+            <th className="text-right">Class number</th>
+            {columns.map((column) => {
+              const values = rows.map((row) => rankingPartText(column.pick(row), column.missing));
+              const copy = copyColumnHandlers(values);
+              return (
+                <th
+                  key={column.label}
+                  className="cursor-copy text-right"
+                  onPointerDown={copy.onPointerDown}
+                  onCopy={copy.onCopy}
+                >
+                  {column.label}
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.studentId} className="align-middle">
+              <td className="font-medium">{row.name}</td>
+              <td className="text-sm text-muted-foreground">{lastOnlineText(lastSeen.get(row.studentId))}</td>
+              <td>{row.classLabel}</td>
+              <td className="text-right tabular-nums">{row.classNumber}</td>
+              {columns.map((column) => {
+                const values = rows.map((item) => rankingPartText(column.pick(item), column.missing));
+                return (
+                  <RankingScoreCell key={column.label} label={column.label} values={values}>
+                    <RankingMark value={column.pick(row)} missing={column.missing} play={play} />
+                  </RankingScoreCell>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function formatDate(iso: string | null) {
   if (!iso) return "—";
   const [year, month, day] = iso.split("-");
@@ -167,7 +228,7 @@ function formatDate(iso: string | null) {
 function PersonalDashboard({ v }: { v: StudentView }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [focus, setFocus] = useState<MarkFocus>("all");
-  const portrait = useOwnPortrait();
+  const portrait = useStudentScreenPortrait(v.me.student_number);
   const listed = useListedPortraits(v.cls.id);
   const [play] = useState(() => pageMotionAllowed());
   const topIds = new Set([...v.sq, ...v.cq].filter((quiz) => quiz.top3.some((place) => place.isMe)).map((quiz) => quiz.id));
@@ -227,7 +288,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
           {topOverallPlaces(v.overallBoard).length > 0 && (
             <ol data-guide="ranking-list" className="mt-4 border-t">
               {topOverallPlaces(v.overallBoard).map((row, index) => (
-                <li key={`${row.rank}-${row.name}-${index}`} className={cn("flex items-center gap-3 border-b py-2 text-sm last:border-b-0", row.isMe && "font-semibold text-primary")}>
+                <li key={`${row.rank}-${row.name}-${index}`} className={cn("flex min-h-11 items-center gap-3 border-b py-2 text-sm last:border-b-0", row.isMe && "font-semibold text-primary")}>
                   <span className="w-8 tabular-nums text-muted-foreground">{row.rank}</span>
                   <PortraitMark {...(boardPortrait({ portraits: listed.data, studentNumber: row.studentNumber, isMe: row.isMe, mine: portrait.data }) ?? { src: null })} />
                   <span className="min-w-0 flex-1">{row.name}{row.isMe ? " (you)" : ""}</span>
@@ -256,15 +317,21 @@ function PersonalDashboard({ v }: { v: StudentView }) {
         {v.papers.length === 0 ? <Empty>No work yet.</Empty> : shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
           <div className="overflow-x-auto">
             <table className={tableCls}>
-              <thead><tr><th className="w-32">Date</th><th>Work</th><th className="w-28 text-right">Score</th><th className="w-36 text-right">Class average</th><th className="w-28 text-right">Total</th></tr></thead>
+              <thead><tr><th className="w-32">Date</th><th>Work</th><th className="w-28 text-center">Score</th><th className="w-36 text-center">Class average</th><th className="w-28 text-center">Total</th></tr></thead>
               <tbody>
                 {shown.map((p) => (
                   <tr key={p.id}>
                     <td className="text-muted-foreground">{formatDate(p.givenOn)}</td>
                     <td><AssessmentName name={p.title} kind={p.kind} /></td>
-                    <td className="text-right font-medium whitespace-nowrap"><ScoreMark paper={p} text={mark(p)} /></td>
-                    <td className="text-right text-muted-foreground">{classAverageBeside(p.kind, p.total, p.average) ?? "—"}</td>
-                    <td className="text-right text-muted-foreground">{p.total == null ? "—" : p.total}</td>
+                    <td className="text-center font-medium whitespace-nowrap">
+                      <MarkCircle kind="score" value={<ScoreMark paper={p} text={mark(p)} />} />
+                    </td>
+                    <td className="text-center text-muted-foreground">
+                      <MarkCircle kind="mean" value={classAverageBeside(p.kind, p.total, p.average) ?? "—"} />
+                    </td>
+                    <td className="text-center text-muted-foreground">
+                      <MarkCircle kind="total" value={p.total == null ? "—" : p.total} />
+                    </td>
                   </tr>
                 ))}
               </tbody>

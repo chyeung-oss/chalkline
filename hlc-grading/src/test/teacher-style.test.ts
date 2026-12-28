@@ -7,7 +7,8 @@ describe("teacher view style", () => {
     expect(dashboard).toContain("RankingMark");
     expect(dashboard).toContain("rankingScoreEffect");
     expect(dashboard).toContain("pageMotionAllowed");
-    expect(dashboard).toContain("shown={overall.map");
+    expect(dashboard).toContain("TeacherRankingTable");
+    expect(dashboard).toContain("align-middle");
     expect(dashboard).toContain("student-play");
   });
 
