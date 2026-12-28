@@ -10,6 +10,8 @@ describe("teacher view style", () => {
     expect(dashboard).toContain("TeacherRankingTable");
     expect(dashboard).toContain("align-middle");
     expect(dashboard).toContain("student-play");
+    expect(dashboard).toContain("TeacherName");
+    expect(dashboard).toContain("useListedPortraits");
   });
 
   it("uses the student Honors count-up, first-place glow, and drawings on the teacher Honors page", () => {

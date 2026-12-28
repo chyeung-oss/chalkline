@@ -105,9 +105,16 @@ export const getPreviewPortrait = createServerFn({ method: "POST" })
 
 async function listedPortraitRows(context: { supabase: Parameters<typeof loadClass>[0]; role: string }, classId: string) {
   if (context.role !== "teacher" && context.role !== "student") return [];
-  const highlights = await context.supabase.rpc("quiz_highlights", { p_class_id: classId });
-  if (highlights.error || highlights.data == null) return [];
-  const wanted = listedPortraitNumbers(parseHighlight(highlights.data));
+  let wanted: string[] = [];
+  if (context.role === "teacher") {
+    const students = await context.supabase.from("students").select("student_number").eq("class_id", classId);
+    if (students.error || !students.data) return [];
+    wanted = students.data.map((row) => row.student_number).filter((number) => number);
+  } else {
+    const highlights = await context.supabase.rpc("quiz_highlights", { p_class_id: classId });
+    if (highlights.error || highlights.data == null) return [];
+    wanted = listedPortraitNumbers(parseHighlight(highlights.data));
+  }
   if (!wanted.length) return [];
   const variants = [...new Set(wanted.flatMap((number) => [number, number.toLowerCase(), number.toUpperCase()]))];
   const rows = await context.supabase.from("portraits").select("student_number,status,updated_at").in("student_number", variants);
