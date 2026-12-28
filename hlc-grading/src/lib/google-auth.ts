@@ -1,4 +1,5 @@
 import { isRequizPaper, requizMessage, SCHOOL_DOMAIN, TEACHER_EMAIL } from "./scoring";
+import { withGradingSiteLink } from "./site-link";
 
 /** Public client id already used by HLC Grading sign-in. The client secret stays in Supabase. */
 export const HLC_GOOGLE_CLIENT_ID = "193381615172-cp7orlua62r474rsfg5daojjbc1bproc.apps.googleusercontent.com";
@@ -166,7 +167,7 @@ export async function deliverGradeMail(messages: GradeOutboundMail[], accessToke
 
   let sent = 0;
   for (const message of messages) {
-    const raw = encodeGmailRaw(gmailRaw({ from: TEACHER_EMAIL, to: message.to, subject: message.subject, text: message.text }));
+    const raw = encodeGmailRaw(gmailRaw({ from: TEACHER_EMAIL, to: message.to, subject: message.subject, text: withGradingSiteLink(message.text) }));
     try {
       const res = await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
         method: "POST",
@@ -212,7 +213,7 @@ export async function deliverRequizMail(messages: OutboundMail[], accessToken: s
   let sent = 0;
   for (const message of messages) {
     const note = requizMessage(message.name, message.titles);
-    const raw = encodeGmailRaw(gmailRaw({ from: TEACHER_EMAIL, to: message.to, subject: note.subject, text: note.text }));
+    const raw = encodeGmailRaw(gmailRaw({ from: TEACHER_EMAIL, to: message.to, subject: note.subject, text: withGradingSiteLink(note.text) }));
     try {
       const res = await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
         method: "POST",

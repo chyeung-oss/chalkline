@@ -1,4 +1,5 @@
 import { requizAddress, TEACHER_EMAIL, type Kind } from "./scoring";
+import { withGradingSiteLink } from "./site-link";
 
 export type GradeNoticeKind = "created" | "graded" | "changed";
 
@@ -88,20 +89,20 @@ export function gradeNoticeMessage(kind: GradeNoticeKind, name: string, title: s
   if (kind === "created") {
     return {
       subject: `Assignment created: ${paper}`,
-      text: `Dear ${student},\n\n${paper} has been created. You can open the grading portal to see it.\n\nBest regards,\nMr. Yeung`,
+      text: withGradingSiteLink(`Dear ${student},\n\n${paper} has been created. You can open the grading portal to see it.\n\nBest regards,\nMr. Yeung`),
     };
   }
   if (kind === "graded") {
     const shown = (mark ?? "").trim() || "not entered";
     return {
       subject: `Assignment graded: ${paper}`,
-      text: `Dear ${student},\n\n${paper} has been graded. Your mark is ${shown}.\n\nBest regards,\nMr. Yeung`,
+      text: withGradingSiteLink(`Dear ${student},\n\n${paper} has been graded. Your mark is ${shown}.\n\nBest regards,\nMr. Yeung`),
     };
   }
   const shown = (mark ?? "").trim() || "not entered";
   return {
     subject: `Score changed: ${paper}`,
-    text: `Dear ${student},\n\nYour score for ${paper} has been changed. Your mark is now ${shown}.\n\nBest regards,\nMr. Yeung`,
+    text: withGradingSiteLink(`Dear ${student},\n\nYour score for ${paper} has been changed. Your mark is now ${shown}.\n\nBest regards,\nMr. Yeung`),
   };
 }
 

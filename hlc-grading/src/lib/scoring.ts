@@ -1,3 +1,5 @@
+import { withGradingSiteLink } from "./site-link";
+
 // Pure grading rules. Every part (A1, A2, A3) is out of 200.
 
 export type Kind = "HW" | "SQ" | "CQ" | "DAILY" | "TERM" | "MOCK" | "FINAL1" | "FINAL2";
@@ -551,7 +553,7 @@ export function requizMessage(name: string, titles: string[]) {
   const student = name.replace(/[\r\n]+/g, " ").trim() || "student";
   return {
     subject: REQUIZ_SUBJECT,
-    text: `Dear ${student},\n\nPlease come find me after school for a re-quiz on ${requizNameList(titles)}.\n\nBest regards,\nMr. Yeung`,
+    text: withGradingSiteLink(`Dear ${student},\n\nPlease come find me after school for a re-quiz on ${requizNameList(titles)}.\n\nBest regards,\nMr. Yeung`),
   };
 }
 

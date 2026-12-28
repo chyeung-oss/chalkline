@@ -210,13 +210,13 @@ describe("scoring rules", () => {
       keys: ["a0:s"],
       from: "chyeung@hlc.edu.hk",
       subject: "Re-quiz today after school",
-      text: "Dear Nadia,\n\nPlease come find me after school for a re-quiz on SQ1a.\n\nBest regards,\nMr. Yeung",
+      text: "Dear Nadia,\n\nPlease come find me after school for a re-quiz on SQ1a.\n\nhttps://hlc-grading.vercel.app\n\nBest regards,\nMr. Yeung",
     }]);
     expect(requizSelectionCovered(sent, [{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a1", studentId: "s" }])).toBe(false);
     const both = requizOutbound([{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a4", studentId: "s" }], items, students);
     expect(both).toHaveLength(1);
     expect(both[0]?.titles).toEqual(["SQ1a", "SQ2a"]);
-    expect(both[0]?.text).toBe("Dear Nadia,\n\nPlease come find me after school for a re-quiz on SQ1a and SQ2a.\n\nBest regards,\nMr. Yeung");
+    expect(both[0]?.text).toBe("Dear Nadia,\n\nPlease come find me after school for a re-quiz on SQ1a and SQ2a.\n\nhttps://hlc-grading.vercel.app\n\nBest regards,\nMr. Yeung");
     expect(requizSelectionCovered(both, [{ assessmentId: "a0", studentId: "s" }, { assessmentId: "a4", studentId: "s" }])).toBe(true);
   });
   it("lists a class by label 3A to 3E, then by class number", () => {
@@ -258,7 +258,7 @@ describe("scoring rules", () => {
     expect(requizAddress("math")).toBe("math@hlc.edu.hk");
     expect(requizMessage("Math Test", ["Chapter 3 CQ"])).toEqual({
       subject: "Re-quiz today after school",
-      text: "Dear Math Test,\n\nPlease come find me after school for a re-quiz on Chapter 3 CQ.\n\nBest regards,\nMr. Yeung",
+      text: "Dear Math Test,\n\nPlease come find me after school for a re-quiz on Chapter 3 CQ.\n\nhttps://hlc-grading.vercel.app\n\nBest regards,\nMr. Yeung",
     });
     expect(requizMessage("Math Test", ["Chapter 1 CQ", "Chapter 2 CQ"]).text.startsWith("Dear Math Test,\n\n")).toBe(true);
     expect(requizMessage("Math Test", ["Chapter 1 CQ", "Chapter 2 CQ", "SQ2a"]).text).toContain("Chapter 1 CQ, Chapter 2 CQ and SQ2a.");
