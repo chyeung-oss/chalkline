@@ -219,7 +219,7 @@ function EntryPage() {
       {(mailNote || (waiting.data?.waiting ?? 0) > 0) && (
         <div className="mb-4 rounded-md border bg-accent p-4">
           <p className="text-sm">{mailNote || "Email is waiting. The paper is saved."}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{waiting.data?.waiting ?? 0} class email{(waiting.data?.waiting ?? 0) === 1 ? "" : "s"} waiting. Daily performance and classwork are not emailed. The practice student is left out.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{waiting.data?.waiting ?? 0} class email{(waiting.data?.waiting ?? 0) === 1 ? "" : "s"} waiting. Daily performance and classwork are not emailed.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button type="button" disabled={sendingMail} onClick={() => void sendWaitingMail(mailNote)}>Send waiting emails</Button>
             <Button type="button" variant="outline" disabled={sendingMail} onClick={() => void askForMailPermission()}>Allow sending mail</Button>

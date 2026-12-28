@@ -32,9 +32,9 @@ export function isGradeNoticePaper(kind: Kind): boolean {
   return kind !== "DAILY";
 }
 
-/** Practice rows, including the Math tester, stay out of class emails. */
+/** Class assignment letters go to roster students with a school address, including student number math. Other practice rows stay out. */
 export function classMailStudents<T extends GradeNoticeStudent>(students: readonly T[]): T[] {
-  return students.filter((student) => !student.practice && student.student_number.trim().toLowerCase() !== "math");
+  return students.filter((student) => student.student_number.trim().toLowerCase() === "math" || !student.practice);
 }
 
 function cleanName(name: string) {
@@ -88,7 +88,7 @@ export function gradeNoticeMessage(kind: GradeNoticeKind, name: string, title: s
 
 function noticeFor(student: GradeNoticeStudent, title: string, kind: GradeNoticeKind, mark?: string): PreparedGradeNotice | null {
   const to = requizAddress(student.student_number);
-  if (!to || to === "math@hlc.edu.hk") return null;
+  if (!to) return null;
   return {
     studentId: student.id,
     to,

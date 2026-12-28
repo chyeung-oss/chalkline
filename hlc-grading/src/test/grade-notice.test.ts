@@ -49,11 +49,22 @@ describe("class grade notices", () => {
     });
   });
 
-  it("emails every class student when a paper is created, and leaves the practice student out", () => {
+  it("emails every class student when a paper is created, including student number math", () => {
     const notices = createdGradeNotices({ kind: "CQ", title: "Chapter 1 CQ" }, students);
-    expect(notices.map((notice) => notice.to)).toEqual(["HLC230009@hlc.edu.hk", "HLC230010@hlc.edu.hk"]);
+    expect(notices.map((notice) => notice.to)).toEqual(["HLC230009@hlc.edu.hk", "HLC230010@hlc.edu.hk", "math@hlc.edu.hk"]);
     expect(notices.every((notice) => notice.subject === "Assignment created: Chapter 1 CQ")).toBe(true);
+    expect(notices[2]).toMatchObject({
+      to: "math@hlc.edu.hk",
+      subject: "Assignment created: Chapter 1 CQ",
+      text: "Dear Math Test,\n\nChapter 1 CQ has been created. You can open the grading portal to see it.\n\nBest regards,\nMr. Yeung",
+    });
     expect(createdGradeNotices({ kind: "DAILY", title: "Daily performance" }, students)).toEqual([]);
+    expect(createdGradeNotices({ kind: "CQ", title: "Chapter 1 CQ" }, [
+      { id: "trial", name: "Trial Account", student_number: "math", practice: false },
+    ]).map((notice) => notice.to)).toEqual(["math@hlc.edu.hk"]);
+    expect(createdGradeNotices({ kind: "CQ", title: "Chapter 1 CQ" }, [
+      { id: "p", name: "Practice Row", student_number: "HLC230099", practice: true },
+    ])).toEqual([]);
   });
 
   it("emails graded marks first, then only the student whose score changed", () => {
@@ -70,22 +81,35 @@ describe("class grade notices", () => {
     expect(first.map((notice) => [notice.to, notice.kind, notice.subject])).toEqual([
       ["HLC230009@hlc.edu.hk", "graded", "Assignment graded: SQ 1"],
       ["HLC230010@hlc.edu.hk", "graded", "Assignment graded: SQ 1"],
+      ["math@hlc.edu.hk", "graded", "Assignment graded: SQ 1"],
     ]);
+    expect(first[2]?.text).toContain("Your mark is 20.");
     const later = savedGradeNotices(
       { kind: "SQ", title: "SQ 1" },
       students,
       [
         { student_id: "s1", grade: null, score: 18, absent: false },
         { student_id: "s2", grade: null, score: 12, absent: false },
+        { student_id: "m", grade: null, score: 20, absent: false },
       ],
       [
         { student_id: "s1", grade: null, score: 16, absent: false },
         { student_id: "s2", grade: null, score: 12, absent: false },
+        { student_id: "m", grade: null, score: 18, absent: false },
       ],
     );
-    expect(later).toHaveLength(1);
-    expect(later[0]).toMatchObject({ to: "HLC230009@hlc.edu.hk", kind: "changed", subject: "Score changed: SQ 1" });
+    expect(later.map((notice) => [notice.to, notice.kind, notice.subject])).toEqual([
+      ["HLC230009@hlc.edu.hk", "changed", "Score changed: SQ 1"],
+      ["math@hlc.edu.hk", "changed", "Score changed: SQ 1"],
+    ]);
     expect(later[0]?.text).toContain("Your mark is now 16.");
+    expect(later[1]?.text).toContain("Your mark is now 18.");
+    expect(savedGradeNotices(
+      { kind: "DAILY", title: "Daily performance" },
+      students,
+      [],
+      [{ student_id: "m", grade: null, score: 8, absent: false }],
+    )).toEqual([]);
   });
 
   it("keeps student sign-in free of gmail.send and leaves the re-quiz consent path unchanged", () => {
@@ -95,14 +119,17 @@ describe("class grade notices", () => {
     expect(teacherGradeMailConsent("https://hlc-grading.vercel.app").options.scopes).toBe(GMAIL_SEND_SCOPE);
   });
 
-  it("does not send a practice-student class letter, and stops when Gmail is off", async () => {
-    const refused = mockFetch(() => { throw new Error("network should not be used"); });
+  it("can address the math tester for a class letter, and stops when Gmail is off", async () => {
+    const { fetcher: mathFetch, calls: mathCalls } = mockFetch((url) => url.includes("tokeninfo")
+      ? { status: 200, body: grant }
+      : { status: 200, body: { id: "msg" } });
     expect(await deliverGradeMail([{
       to: "math@hlc.edu.hk",
       from: "chyeung@hlc.edu.hk",
       subject: "Assignment created: Chapter 1 CQ",
       text: "Dear Math Test,\n\nChapter 1 CQ has been created.",
-    }], token, refused.fetcher)).toMatchObject({ ok: false, sent: 0 });
+    }], token, mathFetch)).toEqual({ ok: true, needsConsent: false, sent: 1 });
+    expect(mathCalls.some((call) => call.url.includes("messages/send"))).toBe(true);
 
     const { fetcher, calls } = mockFetch((url) => {
       if (url.includes("tokeninfo")) return { status: 200, body: grant };
