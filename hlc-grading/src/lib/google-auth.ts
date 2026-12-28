@@ -111,9 +111,7 @@ function studentAddress(address: string) {
 }
 
 function classStudentAddress(address: string) {
-  const email = address.trim().toLowerCase();
-  if (email === "math@hlc.edu.hk") return false;
-  return studentAddress(email);
+  return studentAddress(address);
 }
 
 function googleText(body: unknown): string {

@@ -9,6 +9,11 @@ export type GradeNoticeStudent = {
   practice?: boolean;
 };
 
+export type GradeNoticeClass = {
+  name: string;
+  term: string;
+};
+
 export type GradeNoticeScore = {
   student_id: string;
   grade: string | null;
@@ -32,9 +37,23 @@ export function isGradeNoticePaper(kind: Kind): boolean {
   return kind !== "DAILY";
 }
 
-/** Practice rows, including the Math tester, stay out of class emails. */
-export function classMailStudents<T extends GradeNoticeStudent>(students: readonly T[]): T[] {
-  return students.filter((student) => !student.practice && student.student_number.trim().toLowerCase() !== "math");
+/** Trial T1 treats student number math as a normal class-mail student. Other classes keep math out. */
+export function isTrialT1Class(cls: { name?: string | null; term?: string | null } | null | undefined): boolean {
+  return (cls?.name ?? "").trim().toUpperCase() === "TRIAL" && (cls?.term ?? "").trim().toUpperCase() === "T1";
+}
+
+/** Class assignment letters go to roster students with a school address. Math is included only on Trial T1. Other practice rows stay out. */
+export function classMailStudents<T extends GradeNoticeStudent>(students: readonly T[], cls?: GradeNoticeClass | null): T[] {
+  const trial = isTrialT1Class(cls);
+  return students.filter((student) => {
+    if (student.student_number.trim().toLowerCase() === "math") return trial;
+    return !student.practice;
+  });
+}
+
+/** Waiting class letters may go to math only when the class is Trial T1. */
+export function classMailRecipientAllowed(recipient: string, cls?: GradeNoticeClass | null): boolean {
+  return recipient.trim().toLowerCase() !== "math@hlc.edu.hk" || isTrialT1Class(cls);
 }
 
 function cleanName(name: string) {
@@ -88,7 +107,7 @@ export function gradeNoticeMessage(kind: GradeNoticeKind, name: string, title: s
 
 function noticeFor(student: GradeNoticeStudent, title: string, kind: GradeNoticeKind, mark?: string): PreparedGradeNotice | null {
   const to = requizAddress(student.student_number);
-  if (!to || to === "math@hlc.edu.hk") return null;
+  if (!to) return null;
   return {
     studentId: student.id,
     to,
@@ -100,9 +119,9 @@ function noticeFor(student: GradeNoticeStudent, title: string, kind: GradeNotice
   };
 }
 
-export function createdGradeNotices(paper: { kind: Kind; title: string }, students: readonly GradeNoticeStudent[]): PreparedGradeNotice[] {
+export function createdGradeNotices(paper: { kind: Kind; title: string }, students: readonly GradeNoticeStudent[], cls?: GradeNoticeClass | null): PreparedGradeNotice[] {
   if (!isGradeNoticePaper(paper.kind)) return [];
-  return classMailStudents(students).flatMap((student) => {
+  return classMailStudents(students, cls).flatMap((student) => {
     const notice = noticeFor(student, paper.title, "created");
     return notice ? [notice] : [];
   });
@@ -113,11 +132,12 @@ export function savedGradeNotices(
   students: readonly GradeNoticeStudent[],
   previous: readonly GradeNoticeScore[],
   next: readonly GradeNoticeScore[],
+  cls?: GradeNoticeClass | null,
 ): PreparedGradeNotice[] {
   if (!isGradeNoticePaper(paper.kind)) return [];
   const before = new Map(previous.map((row) => [row.student_id, row]));
   const after = new Map(next.map((row) => [row.student_id, row]));
-  return classMailStudents(students).flatMap((student) => {
+  return classMailStudents(students, cls).flatMap((student) => {
     const oldScore = before.get(student.id);
     const newScore = after.get(student.id);
     if (!entered(paper.kind, newScore) || sameMark(paper.kind, oldScore, newScore)) return [];
