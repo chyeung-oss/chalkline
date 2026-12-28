@@ -44,6 +44,24 @@ export function teacherMailConsent(origin: string) {
   };
 }
 
+/** Same teacher mail permission, returning to Data Entry. Students are not asked. */
+export function teacherGradeMailConsent(origin: string) {
+  return {
+    provider: "google" as const,
+    options: {
+      redirectTo: `${origin}/entry`,
+      scopes: GMAIL_SEND_SCOPE,
+      queryParams: {
+        access_type: "offline",
+        prompt: "consent",
+        include_granted_scopes: "true",
+        hd: SCHOOL_DOMAIN,
+        login_hint: TEACHER_EMAIL,
+      },
+    },
+  };
+}
+
 export function gmailGrant(info: TokenInfo): { ok: true } | { ok: false; needsConsent: true; blocked: string } {
   const email = String(info.email ?? "").trim().toLowerCase();
   const verified = info.email_verified === true || info.email_verified === "true";
@@ -92,6 +110,12 @@ function studentAddress(address: string) {
   return /^(?:hlc\d+|\d+)@hlc\.edu\.hk$/i.test(email);
 }
 
+function classStudentAddress(address: string) {
+  const email = address.trim().toLowerCase();
+  if (email === "math@hlc.edu.hk") return false;
+  return studentAddress(email);
+}
+
 function googleText(body: unknown): string {
   if (!body || typeof body !== "object") return "";
   const error = "error" in body ? body.error : null;
@@ -114,6 +138,53 @@ function googleFailure(body: unknown): string {
     return "Gmail is turned off for this app, so the letter was not sent.";
   }
   return text.slice(0, 180);
+}
+
+export type GradeOutboundMail = { to: string; from: string; subject: string; text: string };
+
+export async function deliverGradeMail(messages: GradeOutboundMail[], accessToken: string, fetcher: typeof fetch): Promise<MailResult> {
+  if (!messages.length) return { ok: false, needsConsent: false, sent: 0, blocked: "No class email is waiting." };
+  for (const message of messages) {
+    if (message.from !== TEACHER_EMAIL || !classStudentAddress(message.to) || !message.subject.trim() || !message.text.trim()) {
+      return { ok: false, needsConsent: false, sent: 0, blocked: "Only class student addresses can be emailed." };
+    }
+  }
+  let info: TokenInfo;
+  try {
+    const infoRes = await fetcher("https://oauth2.googleapis.com/tokeninfo", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ access_token: accessToken }),
+    });
+    if (!infoRes.ok) {
+      return { ok: false, needsConsent: true, sent: 0, blocked: "Google has not allowed sending mail yet. Approve that for chyeung@hlc.edu.hk." };
+    }
+    info = await infoRes.json() as TokenInfo;
+  } catch {
+    return { ok: false, needsConsent: false, sent: 0, blocked: "Could not reach Google to check the mail permission." };
+  }
+  const grant = gmailGrant(info);
+  if (!grant.ok) return { ok: false, needsConsent: true, sent: 0, blocked: grant.blocked };
+
+  let sent = 0;
+  for (const message of messages) {
+    const raw = encodeGmailRaw(gmailRaw({ from: TEACHER_EMAIL, to: message.to, subject: message.subject, text: message.text }));
+    try {
+      const res = await fetcher("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ raw }),
+      });
+      if (!res.ok) {
+        const blocked = googleFailure(await res.json().catch(() => null));
+        return { ok: false, needsConsent: false, sent, blocked };
+      }
+      sent += 1;
+    } catch {
+      return { ok: false, needsConsent: false, sent, blocked: sent ? `Sent ${sent}, then Gmail could not be reached.` : "Could not reach Gmail." };
+    }
+  }
+  return { ok: true, needsConsent: false, sent };
 }
 
 export async function deliverRequizMail(messages: OutboundMail[], accessToken: string, fetcher: typeof fetch): Promise<MailResult> {
@@ -162,8 +233,34 @@ export async function deliverRequizMail(messages: OutboundMail[], accessToken: s
   return { ok: true, needsConsent: false, sent };
 }
 
+const GRADE_PENDING = "hlc-grade-notice-send";
+
 export function saveConfirmedPairs(pairs: MailPair[]) {
   sessionStorage.setItem(PENDING, JSON.stringify({ pairs, at: Date.now() }));
+}
+
+export function saveGradeNoticeSend(classId: string) {
+  sessionStorage.setItem(GRADE_PENDING, JSON.stringify({ classId, at: Date.now() }));
+}
+
+export function readGradeNoticeSend(): string | null {
+  const raw = sessionStorage.getItem(GRADE_PENDING);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as { classId?: string; at?: number };
+    if (!parsed.at || Date.now() - parsed.at > TEN_MINUTES || !parsed.classId) {
+      sessionStorage.removeItem(GRADE_PENDING);
+      return null;
+    }
+    return parsed.classId;
+  } catch {
+    sessionStorage.removeItem(GRADE_PENDING);
+    return null;
+  }
+}
+
+export function clearGradeNoticeSend() {
+  sessionStorage.removeItem(GRADE_PENDING);
 }
 
 export function readConfirmedPairs(): MailPair[] | null {
