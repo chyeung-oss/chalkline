@@ -338,9 +338,9 @@ function PersonalDashboard({ v }: { v: StudentView }) {
       </div>
       <PaperFilter groups={DASHBOARD_PAPER_GROUPS} selected={selected} onSelected={setSelected} focus={focus} onFocus={setFocus} hint="The report card mark and your ranking stay for the whole term." />
       <div data-guide="marks-table">
-      <Section title="Marks" note="Each paper shows your mark in a circle, the total beside it, and the class Low, Mean, and High. Homework shows the letter entered for you. A blank homework is not yet entered. Other students' marks stay hidden.">
+      <Section title="Marks" note="Each paper shows your mark in a circle, the total beside it, and the class Low, Mean, and High. Homework shows the letter entered for you, and the class mean as a letter. A blank homework is not yet entered. Other students' marks stay hidden.">
         {v.papers.length === 0 ? <Empty>No work yet.</Empty> : shown.length === 0 ? <Empty>No papers match this choice.</Empty> : (
-          <div className="grid gap-4">
+          <div className="grid gap-3 sm:grid-cols-2">
             {shown.map((p) => (
               <ScoreCard key={p.id} paper={p} date={formatDate(p.givenOn)} mark={mark(p)} />
             ))}

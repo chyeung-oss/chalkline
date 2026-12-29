@@ -18,7 +18,7 @@ export const PAGE_GUIDE: Record<GuidePage, { heading: string; steps: GuideStep[]
       { title: "Across the term", line: "Across the term is a chart. It shows your percentage and the class average. Other students' scores stay hidden. Paper names stay hidden until you touch or click a point. Then that paper's name appears, such as SQ1a, CQ4, or JFQ 3.", target: "term-chart" },
       { title: "Show papers", line: "You can show All papers, Homework, Chapter Quiz (CQ), Section Quiz (SQ), or Tests and Exams. You do not see Daily performance. You can see Mock exam, with your other marks, under Tests and Exams.", target: "paper-filters" },
       { title: "Show marks", line: "You can show All marks, Below the class mean, Failed, under 50%, or Top three. Top three here means quizzes where you placed in the top three. A place needs at least 50%. The report card mark and your ranking stay for the whole term. They do not change when you pick a filter.", target: "mark-filters" },
-      { title: "Marks", line: "Each paper shows your mark in a large circle, the total beside it, and a bar with the class Low, Mean, and High. Homework shows the letter entered for you. A blank homework says not yet entered. An absence says ABS.", target: "marks-table" },
+      { title: "Marks", line: "Each paper shows your mark in a circle, the total beside it, and a bar with the class Low, Mean, and High. Two cards sit side by side when the screen is wide enough. Homework shows the letter entered for you, and the class mean as a letter. A blank homework says not yet entered. An absence says ABS.", target: "marks-table" },
     ],
   },
   honors: {
