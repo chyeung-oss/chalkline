@@ -6,7 +6,7 @@ import { GuideProvider } from "@/lib/guide-state";
 import { HonorCounts } from "@/components/honor-counts";
 import { ReportCardArt } from "@/components/page-art";
 import { PassLine } from "@/components/pass-line";
-import { PortraitMark, boardPortrait, useListedPortraits, useStudentScreenPortrait } from "@/components/student-portrait";
+import { PortraitMark, boardPortrait, useListedPortraits, useStudentScreenPortrait, type ListedPortrait } from "@/components/student-portrait";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -53,10 +53,29 @@ function RankingMark({ value, missing, play }: { value: number | null; missing: 
   return <span className={tone}>{counted}</span>;
 }
 
+function TeacherName({
+  name,
+  studentNumber,
+  portraits,
+}: {
+  name: string;
+  studentNumber?: string | null | undefined;
+  portraits: ListedPortrait[] | undefined;
+}) {
+  return (
+    <span className="inline-flex items-center gap-3">
+      <PortraitMark {...(boardPortrait({ portraits, studentNumber, isMe: false, mine: undefined }) ?? { src: null })} />
+      <span className="min-w-0">{name}</span>
+    </span>
+  );
+}
+
 function TeacherDashboard({ v }: { v: TeacherView }) {
   const quizzes = v.absence.some((row) => row.absent + row.sat > 0) || v.sq.length + v.cq.length > 0;
   const overall = teacherOverallOrder(v.students, v.websams);
   const lastSeen = new Map(v.students.map((student) => [student.id, student.last_seen_at ?? null]));
+  const numbers = new Map(v.students.map((student) => [student.id, student.student_number]));
+  const listed = useListedPortraits(v.cls.id);
   const [play] = useState(() => pageMotionAllowed());
   return (
     <div className="page-open student-play space-y-6">
@@ -66,11 +85,13 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
           <TeacherRankingTable
             play={play}
             lastSeen={lastSeen}
+            numbers={numbers}
+            portraits={listed.data}
             rows={overall}
           />
         )}
       </Section>
-      <CorrectionExcuses v={v} />
+      <CorrectionExcuses v={v} portraits={listed.data} />
       <Section title="HES detention" note="A deadline with no photo, a blank photo, the unmarked original, or a photo that does not correct the marked mistakes.">
         {v.hes.length === 0 ? <Empty>No student is on the HES list.</Empty> : (
           <div className="overflow-x-auto">
@@ -80,7 +101,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
                 {v.hes.map((row) => (
                   <tr key={row.studentId}>
                     <td className="text-muted-foreground">{row.classLabel} {row.classNumber}</td>
-                    <td className="font-medium">{row.name}</td>
+                    <td className="font-medium"><TeacherName name={row.name} studentNumber={numbers.get(row.studentId)} portraits={listed.data} /></td>
                     <td>
                       <ul>
                         {row.papers.map((paper) => (
@@ -99,7 +120,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
           </div>
         )}
       </Section>
-      <CorrectionPhotos photos={v.correctionPhotos} />
+      <CorrectionPhotos photos={v.correctionPhotos} numbers={numbers} portraits={listed.data} />
       <Section title="Absence and continuous mark" note="A paper not entered yet is not an absence. Under half the continuous-assessment marks, the absence is red and the continuous mark is Absent. Last online is Hong Kong time.">
         {v.absence.length === 0 ? <Empty>No students yet.</Empty> : !quizzes && v.absence.every((row) => row.continuous.counted === 0) ? <Empty>No continuous assessment yet.</Empty> : (
           <div className="overflow-x-auto">
@@ -123,7 +144,7 @@ function TeacherDashboard({ v }: { v: TeacherView }) {
                   return (
                     <tr key={row.studentId}>
                       <td className="text-muted-foreground">{row.classLabel} {row.classNumber}</td>
-                      <td className="font-medium">{row.name}</td>
+                      <td className="font-medium"><TeacherName name={row.name} studentNumber={numbers.get(row.studentId)} portraits={listed.data} /></td>
                       <td className="text-sm text-muted-foreground">{lastOnlineText(row.lastSeenAt)}</td>
                       <td className="text-right text-muted-foreground">{counted === 0 ? "—" : `${row.absent} of ${counted}`}</td>
                       <td className={cn("text-right font-medium", mark.underHalf ? "font-semibold text-red-700" : mark.absencePct != null && mark.absencePct > 0 && "text-warning")}>
@@ -156,13 +177,17 @@ function RankingScoreCell({ label, values, children }: { label: string; values: 
   );
 }
 
-function TeacherRankingTable({
+export function TeacherRankingTable({
   rows,
   lastSeen,
+  numbers,
+  portraits,
   play,
 }: {
   rows: ReturnType<typeof teacherOverallOrder>;
   lastSeen: Map<string, string | null>;
+  numbers: Map<string, string>;
+  portraits: ListedPortrait[] | undefined;
   play: boolean;
 }) {
   const columns = [
@@ -173,7 +198,7 @@ function TeacherRankingTable({
   ];
   return (
     <div className="overflow-x-auto">
-      <table className={`${tableCls} min-w-[64rem]`}>
+      <table className={`${tableCls} min-w-[72rem]`}>
         <thead>
           <tr>
             <th>Name</th>
@@ -199,7 +224,7 @@ function TeacherRankingTable({
         <tbody>
           {rows.map((row) => (
             <tr key={row.studentId} className="align-middle">
-              <td className="font-medium">{row.name}</td>
+              <td className="font-medium"><TeacherName name={row.name} studentNumber={numbers.get(row.studentId)} portraits={portraits} /></td>
               <td className="text-sm text-muted-foreground">{lastOnlineText(lastSeen.get(row.studentId))}</td>
               <td>{row.classLabel}</td>
               <td className="text-right tabular-nums">{row.classNumber}</td>
@@ -329,7 +354,7 @@ function PersonalDashboard({ v }: { v: StudentView }) {
   );
 }
 
-function CorrectionExcuses({ v }: { v: TeacherView }) {
+function CorrectionExcuses({ v, portraits }: { v: TeacherView; portraits: ListedPortrait[] | undefined }) {
   const qc = useQueryClient();
   const save = useServerFn(setCorrectionExcuses);
   const [paperId, setPaperId] = useState(v.correctionPapers[0]?.id ?? "");
@@ -371,7 +396,7 @@ function CorrectionExcuses({ v }: { v: TeacherView }) {
                 <label className="flex min-h-11 items-center gap-3 rounded-md px-2">
                   <Checkbox aria-label={`Excuse ${student.name}`} checked={picked.includes(student.id)} onCheckedChange={(on) => toggle(student.id, on === true)} />
                   <span className="w-14 text-muted-foreground">{student.class_label} {student.class_number}</span>
-                  <span className="font-medium">{student.name}</span>
+                  <TeacherName name={student.name} studentNumber={student.student_number} portraits={portraits} />
                   {excused.has(student.id) ? <span className="text-sm text-muted-foreground">No correction needed.</span> : null}
                 </label>
               </li>
@@ -395,7 +420,7 @@ function ColourMark({ mark }: { mark: (typeof REVIEW_MARKS)[number] }) {
   return <span role="img" aria-label={markPhrase(mark)} className={cn("inline-block size-4 shrink-0 rounded-full border", mark === "green" ? "bg-green-700" : mark === "yellow" ? "bg-amber-300" : "bg-red-700")} />;
 }
 
-function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] }) {
+function CorrectionPhotos({ photos, numbers, portraits }: { photos: TeacherView["correctionPhotos"]; numbers: Map<string, string>; portraits: ListedPortrait[] | undefined }) {
   const qc = useQueryClient();
   const setMark = useServerFn(setCorrectionReview);
   const approve = useServerFn(approveCorrection);
@@ -435,6 +460,8 @@ function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] 
                 <CorrectionStudent
                   key={`${pages[0]!.assessmentId}:${pages[0]!.studentId}`}
                   pages={pages}
+                  studentNumber={numbers.get(pages[0]!.studentId)}
+                  portraits={portraits}
                   markPending={mark.isPending}
                   approvalPending={approval.isPending}
                   deletionPending={deletion.isPending}
@@ -451,8 +478,10 @@ function CorrectionPhotos({ photos }: { photos: TeacherView["correctionPhotos"] 
   );
 }
 
-function CorrectionStudent({ pages, markPending, approvalPending, deletionPending, onMark, onApprove, onDelete }: {
+function CorrectionStudent({ pages, studentNumber, portraits, markPending, approvalPending, deletionPending, onMark, onApprove, onDelete }: {
   pages: TeacherView["correctionPhotos"];
+  studentNumber?: string | null | undefined;
+  portraits: ListedPortrait[] | undefined;
   markPending: boolean;
   approvalPending: boolean;
   deletionPending: boolean;
@@ -474,7 +503,7 @@ function CorrectionStudent({ pages, markPending, approvalPending, deletionPendin
     <div className="rounded-md border">
       <div className="flex flex-wrap items-center gap-3 p-3">
         <button type="button" aria-expanded={open} className="text-sm font-medium" onClick={() => setOpen((current) => !current)}>
-          {student.classNumber}. {student.name}
+          {student.classNumber}. <TeacherName name={student.name} studentNumber={studentNumber} portraits={portraits} />
         </button>
         {pages.map((photo) => (
           <div key={photo.page} className="flex items-center gap-2">

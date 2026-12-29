@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { listedPortraitNumbers, parseHighlight } from "@/lib/grading.server";
 
@@ -36,5 +37,13 @@ describe("listed portraits", () => {
     expect(highlights.top3[0]?.studentNumber).toBe("HLCQ");
     expect(highlights.overallBoard[0]?.studentNumber).toBeNull();
     expect(listedPortraitNumbers(highlights)).toEqual(["HLCQ"]);
+  });
+
+  it("lets a teacher load every class portrait, while a student still loads only listed places", () => {
+    const functions = readFileSync("src/lib/grading.functions.ts", "utf8");
+    const listed = functions.slice(functions.indexOf("async function listedPortraitRows"), functions.indexOf("export const getListedPortraitIndex"));
+    expect(listed).toContain('context.role === "teacher"');
+    expect(listed).toContain('.from("students").select("student_number")');
+    expect(listed).toContain("listedPortraitNumbers(parseHighlight(highlights.data))");
   });
 });
