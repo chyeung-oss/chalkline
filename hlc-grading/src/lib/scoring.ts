@@ -201,7 +201,7 @@ export function homeworkLetter(grade: string | null | undefined, absent: boolean
   return isGrade(grade) ? grade : "not yet entered";
 }
 
-/** Nearest homework letter for a class mean. Uses GRADE_VALUE: A=100, A-=90, and so on. A tie takes the higher letter. */
+/** Nearest homework letter for a class percent. Uses GRADE_VALUE: A=100, A-=90, and so on. A tie takes the higher letter. */
 export function homeworkMeanLetter(meanPercent: number | null): Grade | null {
   if (meanPercent == null) return null;
   let best: Grade = GRADES[0];
