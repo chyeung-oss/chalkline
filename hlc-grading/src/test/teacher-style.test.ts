@@ -22,6 +22,8 @@ describe("teacher view style", () => {
     expect(teacher).toContain("illustrated play={play} glowFirst");
     expect(teacher).toContain("glowFirst play={play}");
     expect(teacher).toContain("CountMark");
+    expect(teacher).toContain("<CountMark value={lead.delta} play={play} />%");
+    expect(teacher).toContain("<CountMark value={r.delta} play={play} />%");
     expect(honors).toContain("percentScoreEffect");
   });
 
