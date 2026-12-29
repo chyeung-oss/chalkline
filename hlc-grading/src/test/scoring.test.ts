@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeA2, computeA3, computeOverall, computeWebsams, compareClassRoster, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, classRangeBar, displayMark, examPercentLabel, passCheerLines, rankingPartText, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, studentCanSeePaper, studentMarkPercent, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, teacherOverallOrder, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
+import { computeA2, computeA3, computeOverall, computeWebsams, compareClassRoster, componentPart, continuousStanding, satWeight, top3, a3StillNeeded, a3StillNeededLine, chartLabel, classRangeBar, displayMark, examPercentLabel, passCheerLines, rankingPartText, visitPassLine, formLevel, identityFromEmail, isRequizPaper, parseRoster, portalRole, requizItems, requizOutbound, requizSelectionCovered, rosterRowMatchesSession, showsPaper2, studentCanSeePaper, studentMarkPercent, GRADE_VALUE, GRADES, homeworkACount, homeworkLetter, homeworkMeanLetter, quizAbsence, requizAddress, requizMessage, assessmentStats, buildScoreMap, honorsWeight, leaderboard, overallLeaderboard, recentImprovement, recentQuizChange, teacherOverallOrder, topOverallPlaces, SCORE_SHEET_WARNING, scoreSheetWarning, type Assessment, type Score, type Student } from "@/lib/scoring";
 
 describe("scoring rules", () => {
   it("scores a blank mock and daily as 0, so A2 is earned times 2", () => {
@@ -296,6 +296,15 @@ describe("scoring rules", () => {
     expect(homeworkLetter("A-", true)).toBe("ABS");
     expect(homeworkLetter(null, false)).toBe("not yet entered");
     expect(homeworkLetter("", false)).toBe("not yet entered");
+  });
+  it("turns a homework class mean into the nearest letter", () => {
+    expect(homeworkMeanLetter(100)).toBe("A");
+    expect(homeworkMeanLetter(90)).toBe("A-");
+    expect(homeworkMeanLetter(72)).toBe("B");
+    expect(homeworkMeanLetter(72.5)).toBe("B");
+    expect(homeworkMeanLetter(75)).toBe("B+");
+    expect(homeworkMeanLetter(0)).toBe("F");
+    expect(homeworkMeanLetter(null)).toBeNull();
   });
   it("ranks the overall top three with a chapter quiz worth more than a section quiz", () => {
     expect(honorsWeight(1, 0)).toBeGreaterThan(honorsWeight(0, 1));

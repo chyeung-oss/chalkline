@@ -164,7 +164,7 @@ function TeacherHonors({ v }: { v: TeacherView }) {
           {!v.improvement.prev || !lead ? <Empty art={<HonorsEmptyArt />}>{v.improvement.prev ? "No students with both scores yet." : "Needs at least two chapter quizzes with scores."}</Empty> : (
             <div>
               <div className="border-l-4 border-primary px-4 py-2">
-                <p className="font-serif text-5xl font-semibold leading-none text-primary">{lead.delta > 0 ? "+" : ""}<CountMark value={lead.delta} play={play} /></p>
+                <p className="font-serif text-5xl font-semibold leading-none text-primary">{lead.delta > 0 ? "+" : ""}<CountMark value={lead.delta} play={play} />%</p>
                 <p className="mt-2 text-base font-semibold">{lead.name}</p>
                 <p className="text-sm text-muted-foreground"><CountMark value={lead.from} play={play} />% to <CountMark value={lead.to} play={play} />%</p>
               </div>
@@ -176,7 +176,7 @@ function TeacherHonors({ v }: { v: TeacherView }) {
                       <td className="font-medium">{r.name}</td>
                       <td className="text-right"><CountMark value={r.from} play={play} />%</td>
                       <td className="text-right"><CountMark value={r.to} play={play} />%</td>
-                      <td className={cn("text-right font-semibold", r.delta > 0 ? "text-success" : r.delta < 0 && "text-destructive")}>{r.delta > 0 ? "+" : ""}<CountMark value={r.delta} play={play} /></td>
+                      <td className={cn("text-right font-semibold", r.delta > 0 ? "text-success" : r.delta < 0 && "text-destructive")}>{r.delta > 0 ? "+" : ""}<CountMark value={r.delta} play={play} />%</td>
                     </tr>
                   ))}</tbody>
                 </table>

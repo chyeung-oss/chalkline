@@ -201,6 +201,21 @@ export function homeworkLetter(grade: string | null | undefined, absent: boolean
   return isGrade(grade) ? grade : "not yet entered";
 }
 
+/** Nearest homework letter for a class mean. Uses GRADE_VALUE: A=100, A-=90, and so on. A tie takes the higher letter. */
+export function homeworkMeanLetter(meanPercent: number | null): Grade | null {
+  if (meanPercent == null) return null;
+  let best: Grade = GRADES[0];
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const grade of GRADES) {
+    const distance = Math.abs(GRADE_VALUE[grade] - meanPercent);
+    if (distance < bestDistance) {
+      best = grade;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
 /** Label beside a student's own score. The mean stays the class percentage already calculated for the paper. */
 export function classAverageBeside(kind: Kind, total: number | null, meanPercent: number | null): string | null {
   if (meanPercent == null) return null;
