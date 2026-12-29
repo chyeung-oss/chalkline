@@ -38,7 +38,7 @@ export const listClasses = createServerFn({ method: "GET" })
     mustTeach(context);
     const { data, error } = await context.supabase.from("classes").select("id,name,term,created_at").order("created_at", { ascending: false });
     if (error) throw new Error("Could not load classes");
-    return data.map((c) => ({ id: c.id, label: classLabel(c) }));
+    return data.map((c) => ({ id: c.id, name: c.name, term: c.term, label: classLabel(c) }));
   });
 
 export const getPrintMarks = createServerFn({ method: "GET" })
@@ -355,6 +355,84 @@ export const createClass = createServerFn({ method: "POST" })
       return { ok: false as const, error: "Could not add the starting assessments." };
     }
     return { ok: true as const, id: c.data.id, count: rows.length };
+  });
+
+async function removeCorrectionFiles(db: SupabaseClient<Database>, paths: string[]) {
+  if (!paths.length) return;
+  const removed = await db.storage.from("corrections").remove(paths);
+  if (removed.error) throw new Error("Could not remove the correction photos.");
+}
+
+export const addClassStudents = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ classId: z.string().uuid(), roster: z.string().max(50000) }).parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const { rows, errors } = parseRoster(data.roster);
+    if (errors.length) return { ok: false as const, error: `Some roster lines could not be read:\n${errors.slice(0, 5).join("\n")}` };
+    if (!rows.length) return { ok: false as const, error: "Paste at least one student." };
+    const db = context.supabase;
+    const cls = await db.from("classes").select("id").eq("id", data.classId).maybeSingle();
+    if (cls.error || !cls.data) return { ok: false as const, error: "Class not found." };
+    const existing = await db.from("students").select("student_number").eq("class_id", data.classId);
+    if (existing.error) return { ok: false as const, error: "Could not load the roster." };
+    const taken = new Set((existing.data ?? []).map((row) => row.student_number.trim().toLowerCase()));
+    const incoming = new Set<string>();
+    for (const row of rows) {
+      const number = row.student_number.trim().toLowerCase();
+      if (taken.has(number) || incoming.has(number)) return { ok: false as const, error: "The roster has a repeated student number." };
+      incoming.add(number);
+    }
+    const saved = await db.from("students").insert(rows.map((row) => ({ ...row, class_id: data.classId })));
+    if (saved.error) return { ok: false as const, error: saved.error.code === "23505" ? "The roster has a repeated student number." : "Could not save the roster." };
+    return { ok: true as const, count: rows.length };
+  });
+
+export const removeClassStudent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    classId: z.string().uuid(),
+    studentId: z.string().uuid(),
+    confirmName: z.string().trim().min(1).max(120),
+  }).parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const db = context.supabase;
+    const student = await db.from("students").select("id,name,class_id").eq("id", data.studentId).eq("class_id", data.classId).maybeSingle();
+    if (student.error || !student.data) throw new Error("Could not find that student.");
+    if (data.confirmName !== student.data.name.trim()) throw new Error("Type the student name to remove this student.");
+    const photos = await db.from("corrections").select("storage_path").eq("student_id", data.studentId);
+    if (photos.error) throw new Error("Could not find the correction photos.");
+    await removeCorrectionFiles(db, (photos.data ?? []).map((row) => row.storage_path));
+    const gone = await db.from("students").delete().eq("id", data.studentId).eq("class_id", data.classId);
+    if (gone.error) throw new Error("Could not remove the student.");
+    return { ok: true as const, name: student.data.name };
+  });
+
+export const deleteClass = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({
+    classId: z.string().uuid(),
+    confirmName: z.string().trim().min(1).max(40),
+  }).parse(d))
+  .handler(async ({ context, data }) => {
+    mustTeach(context);
+    const db = context.supabase;
+    const cls = await db.from("classes").select("id,name,term").eq("id", data.classId).maybeSingle();
+    if (cls.error || !cls.data) throw new Error("Could not find that class.");
+    const label = classLabel(cls.data);
+    if (data.confirmName !== label) throw new Error("Type the class name to delete this class.");
+    const papers = await db.from("assessments").select("id").eq("class_id", data.classId);
+    if (papers.error) throw new Error("Could not find the class papers.");
+    const paperIds = (papers.data ?? []).map((row) => row.id);
+    if (paperIds.length) {
+      const photos = await db.from("corrections").select("storage_path").in("assessment_id", paperIds);
+      if (photos.error) throw new Error("Could not find the correction photos.");
+      await removeCorrectionFiles(db, (photos.data ?? []).map((row) => row.storage_path));
+    }
+    const gone = await db.from("classes").delete().eq("id", data.classId);
+    if (gone.error) throw new Error("Could not delete the class.");
+    return { ok: true as const, label };
   });
 
 function mailRequest(d: unknown) {

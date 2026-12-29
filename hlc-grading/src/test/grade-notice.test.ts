@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classMailRecipientAllowed, createdGradeNotices, gradeNoticeMessage, savedGradeNotices } from "@/lib/grade-notice";
 import { deliverGradeMail, studentSignInOptions, teacherGradeMailConsent, teacherMailConsent, GMAIL_SEND_SCOPE, HLC_GOOGLE_CLIENT_ID } from "@/lib/google-auth";
+import { GRADING_SITE_URL } from "@/lib/site-link";
 
 const students = [
   { id: "s1", name: "CHAN Tai Man", student_number: "HLC230009" },
@@ -42,15 +43,15 @@ describe("class grade notices", () => {
   it("writes Canvas-style created, graded, and changed letters", () => {
     expect(gradeNoticeMessage("created", "CHAN Tai Man", "Chapter 1 CQ")).toEqual({
       subject: "Assignment created: Chapter 1 CQ",
-      text: "Dear CHAN Tai Man,\n\nChapter 1 CQ has been created. You can open the grading portal to see it.\n\nBest regards,\nMr. Yeung",
+      text: `Dear CHAN Tai Man,\n\nChapter 1 CQ has been created. You can open the grading portal to see it.\n\n${GRADING_SITE_URL}\n\nBest regards,\nMr. Yeung`,
     });
     expect(gradeNoticeMessage("graded", "CHAN Tai Man", "Chapter 1 CQ", "18")).toEqual({
       subject: "Assignment graded: Chapter 1 CQ",
-      text: "Dear CHAN Tai Man,\n\nChapter 1 CQ has been graded. Your mark is 18.\n\nBest regards,\nMr. Yeung",
+      text: `Dear CHAN Tai Man,\n\nChapter 1 CQ has been graded. Your mark is 18.\n\n${GRADING_SITE_URL}\n\nBest regards,\nMr. Yeung`,
     });
     expect(gradeNoticeMessage("changed", "CHAN Tai Man", "Chapter 1 CQ", "16")).toEqual({
       subject: "Score changed: Chapter 1 CQ",
-      text: "Dear CHAN Tai Man,\n\nYour score for Chapter 1 CQ has been changed. Your mark is now 16.\n\nBest regards,\nMr. Yeung",
+      text: `Dear CHAN Tai Man,\n\nYour score for Chapter 1 CQ has been changed. Your mark is now 16.\n\n${GRADING_SITE_URL}\n\nBest regards,\nMr. Yeung`,
     });
   });
 
@@ -71,7 +72,7 @@ describe("class grade notices", () => {
     expect(created).toMatchObject([{
       to: "math@hlc.edu.hk",
       subject: "Assignment created: Chapter 1 CQ",
-      text: "Dear Trial Account,\n\nChapter 1 CQ has been created. You can open the grading portal to see it.\n\nBest regards,\nMr. Yeung",
+      text: `Dear Trial Account,\n\nChapter 1 CQ has been created. You can open the grading portal to see it.\n\n${GRADING_SITE_URL}\n\nBest regards,\nMr. Yeung`,
     }]);
     expect(createdGradeNotices({ kind: "DAILY", title: "Daily performance" }, trialStudents, trialClass)).toEqual([]);
     const graded = savedGradeNotices(
@@ -156,6 +157,7 @@ describe("class grade notices", () => {
       text: "Dear Math Test,\n\nChapter 1 CQ has been created.",
     }], token, mathFetch)).toEqual({ ok: true, needsConsent: false, sent: 1 });
     expect(mathCalls.some((call) => call.url.includes("messages/send"))).toBe(true);
+    expect(decodeRaw(JSON.parse(mathCalls[1]!.body).raw as string)).toContain(GRADING_SITE_URL);
 
     const { fetcher, calls } = mockFetch((url) => {
       if (url.includes("tokeninfo")) return { status: 200, body: grant };
@@ -173,6 +175,8 @@ describe("class grade notices", () => {
     const raw = decodeRaw(JSON.parse(calls[1]!.body).raw as string);
     expect(raw).toContain("Subject: Assignment created: Homework 1");
     expect(raw).toContain("Homework 1 has been created.");
+    expect(raw).toContain(GRADING_SITE_URL);
+    expect(raw).toContain("Best regards,\r\nMr. Yeung");
     expect(raw).not.toContain("Re-quiz today after school");
   });
 });

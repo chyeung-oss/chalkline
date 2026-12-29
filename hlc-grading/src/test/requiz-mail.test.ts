@@ -103,7 +103,7 @@ describe("teacher re-quiz mail", () => {
     const second = bodies[1] ?? "";
     expect(first).toContain("To: HLC220046@hlc.edu.hk");
     expect(first).toContain("Subject: Re-quiz today after school");
-    expect(first.split("\r\n\r\n").slice(1).join("\r\n\r\n")).toBe("Dear Horton,\r\n\r\nPlease come find me after school for a re-quiz on SQ2a.\r\n\r\nBest regards,\r\nMr. Yeung");
+    expect(first.split("\r\n\r\n").slice(1).join("\r\n\r\n")).toBe("Dear Horton,\r\n\r\nPlease come find me after school for a re-quiz on SQ2a.\r\n\r\nhttps://hlc-grading.vercel.app\r\n\r\nBest regards,\r\nMr. Yeung");
     expect(second.split("\r\n\r\n").slice(1).join("\r\n\r\n").startsWith("Dear Nadia,")).toBe(true);
     expect(second).toContain("To: HLC230009@hlc.edu.hk");
     expect(bodies.join("\n")).not.toContain("HLC999999");
@@ -118,6 +118,7 @@ describe("teacher re-quiz mail", () => {
     const raw = decodeRaw(JSON.parse(calls[1]!.body).raw as string);
     expect(raw).toContain("Subject: Re-quiz today after school");
     expect(raw).toContain("Please come find me after school for a re-quiz on Chapter 1 CQ and Chapter 2 CQ.");
+    expect(raw).toContain("https://hlc-grading.vercel.app");
     expect(calls.filter((call) => call.url.includes("messages/send"))).toHaveLength(1);
   });
 
