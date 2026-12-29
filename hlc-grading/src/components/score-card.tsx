@@ -32,12 +32,17 @@ function RangeMark({ left, children }: { left: number; children: ReactNode }) {
   );
 }
 
-/** One paper: the student's mark in a circle, the total beside it, and the class Low, Mean, and High. Homework Mean is a letter. */
+function classStatLabel(paper: Paper, value: number | null): string {
+  if (paper.kind === "HW") return homeworkMeanLetter(value) ?? "—";
+  return classAverageBeside(paper.kind, paper.total, value) ?? "—";
+}
+
+/** One paper: the student's mark in a circle, the total beside it, and the class Low, Mean, and High. Homework Low, Mean, and High are letters. */
 export function ScoreCard({ paper, date, mark }: { paper: Paper; date: string; mark: string }) {
   const mean = paper.stats.mean ?? paper.average;
-  const lowLabel = classAverageBeside(paper.kind, paper.total, paper.stats.low) ?? "—";
-  const meanLabel = paper.kind === "HW" ? (homeworkMeanLetter(mean) ?? "—") : (classAverageBeside(paper.kind, paper.total, mean) ?? "—");
-  const highLabel = classAverageBeside(paper.kind, paper.total, paper.stats.high) ?? "—";
+  const lowLabel = classStatLabel(paper, paper.stats.low);
+  const meanLabel = classStatLabel(paper, mean);
+  const highLabel = classStatLabel(paper, paper.stats.high);
   const mine = studentMarkPercent(paper);
   const bar = classRangeBar(paper.stats.low, mean, paper.stats.high, mine);
   const outOf = paper.kind !== "HW" && paper.total != null ? `Out of ${paper.total} pts` : null;
