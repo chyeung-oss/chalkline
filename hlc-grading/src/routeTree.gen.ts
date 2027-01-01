@@ -17,6 +17,8 @@ import { Route as AuthenticatedEntryRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedHonorsRouteImport } from './routes/_authenticated/honors'
 import { Route as AuthenticatedRequizRouteImport } from './routes/_authenticated/requiz'
 import { Route as AuthenticatedClassesNewRouteImport } from './routes/_authenticated/classes/new'
+import { Route as AuthenticatedClassworkIndexRouteImport } from './routes/_authenticated/classwork/index'
+import { Route as AuthenticatedClassworkDoRouteImport } from './routes/_authenticated/classwork/do'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -57,6 +59,18 @@ const AuthenticatedClassesNewRoute = AuthenticatedClassesNewRouteImport.update({
   path: '/classes/new',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedClassworkIndexRoute =
+  AuthenticatedClassworkIndexRouteImport.update({
+    id: '/classwork/',
+    path: '/classwork/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedClassworkDoRoute =
+  AuthenticatedClassworkDoRouteImport.update({
+    id: '/classwork/do',
+    path: '/classwork/do',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -66,6 +80,8 @@ export interface FileRoutesByFullPath {
   '/honors': typeof AuthenticatedHonorsRoute
   '/requiz': typeof AuthenticatedRequizRoute
   '/classes/new': typeof AuthenticatedClassesNewRoute
+  '/classwork/do': typeof AuthenticatedClassworkDoRoute
+  '/classwork/': typeof AuthenticatedClassworkIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -75,6 +91,8 @@ export interface FileRoutesByTo {
   '/honors': typeof AuthenticatedHonorsRoute
   '/requiz': typeof AuthenticatedRequizRoute
   '/classes/new': typeof AuthenticatedClassesNewRoute
+  '/classwork/do': typeof AuthenticatedClassworkDoRoute
+  '/classwork': typeof AuthenticatedClassworkIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -86,6 +104,8 @@ export interface FileRoutesById {
   '/_authenticated/honors': typeof AuthenticatedHonorsRoute
   '/_authenticated/requiz': typeof AuthenticatedRequizRoute
   '/_authenticated/classes/new': typeof AuthenticatedClassesNewRoute
+  '/_authenticated/classwork/do': typeof AuthenticatedClassworkDoRoute
+  '/_authenticated/classwork/': typeof AuthenticatedClassworkIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -97,6 +117,8 @@ export interface FileRouteTypes {
     | '/honors'
     | '/requiz'
     | '/classes/new'
+    | '/classwork/do'
+    | '/classwork/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -106,6 +128,8 @@ export interface FileRouteTypes {
     | '/honors'
     | '/requiz'
     | '/classes/new'
+    | '/classwork/do'
+    | '/classwork'
   id:
     | '__root__'
     | '/'
@@ -116,6 +140,8 @@ export interface FileRouteTypes {
     | '/_authenticated/honors'
     | '/_authenticated/requiz'
     | '/_authenticated/classes/new'
+    | '/_authenticated/classwork/do'
+    | '/_authenticated/classwork/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -182,6 +208,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedClassesNewRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/classwork/': {
+      id: '/_authenticated/classwork/'
+      path: '/classwork'
+      fullPath: '/classwork/'
+      preLoaderRoute: typeof AuthenticatedClassworkIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/classwork/do': {
+      id: '/_authenticated/classwork/do'
+      path: '/classwork/do'
+      fullPath: '/classwork/do'
+      preLoaderRoute: typeof AuthenticatedClassworkDoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
@@ -191,6 +231,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedHonorsRoute: typeof AuthenticatedHonorsRoute
   AuthenticatedRequizRoute: typeof AuthenticatedRequizRoute
   AuthenticatedClassesNewRoute: typeof AuthenticatedClassesNewRoute
+  AuthenticatedClassworkDoRoute: typeof AuthenticatedClassworkDoRoute
+  AuthenticatedClassworkIndexRoute: typeof AuthenticatedClassworkIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -199,6 +241,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedHonorsRoute: AuthenticatedHonorsRoute,
   AuthenticatedRequizRoute: AuthenticatedRequizRoute,
   AuthenticatedClassesNewRoute: AuthenticatedClassesNewRoute,
+  AuthenticatedClassworkDoRoute: AuthenticatedClassworkDoRoute,
+  AuthenticatedClassworkIndexRoute: AuthenticatedClassworkIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

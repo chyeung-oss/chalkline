@@ -1,13 +1,16 @@
-export function ScoreTimeline({ points }: { points: { id: string; label: string; mine: number | null; average: number | null }[] }) {
+import { useState } from "react";
+
+export function ScoreTimeline({ points, draw = false }: { points: { id: string; label: string; mine: number | null; average: number | null }[]; draw?: boolean }) {
   const plotted = points.filter((p) => p.mine != null || p.average != null);
+  const [picked, setPicked] = useState<string | null>(null);
   if (plotted.length === 0) return <p className="text-sm text-muted-foreground">No test scores yet.</p>;
 
   const width = 640;
-  const height = 280;
-  const left = 36;
-  const right = 12;
+  const height = 220;
+  const left = 120;
+  const right = 16;
   const top = 16;
-  const bottom = 72;
+  const bottom = 28;
   const plotW = width - left - right;
   const plotH = height - top - bottom;
   const xAt = (i: number) => left + (plotted.length === 1 ? plotW / 2 : (i / (plotted.length - 1)) * plotW);
@@ -26,6 +29,7 @@ export function ScoreTimeline({ points }: { points: { id: string; label: string;
     return runs;
   };
   const path = (runs: { i: number; v: number }[][]) => runs.map((run) => run.map((p, i) => `${i === 0 ? "M" : "L"} ${xAt(p.i).toFixed(1)} ${yAt(p.v).toFixed(1)}`).join(" ")).join(" ");
+  const chosen = plotted.find((point) => point.id === picked) ?? null;
 
   return (
     <div>
@@ -41,17 +45,39 @@ export function ScoreTimeline({ points }: { points: { id: string; label: string;
           </g>
         ))}
         <path d={path(segments((p) => p.average))} fill="none" stroke="var(--chart-2)" strokeWidth="2" strokeDasharray="5 4" />
-        <path d={path(segments((p) => p.mine))} fill="none" stroke="var(--primary)" strokeWidth="2.5" />
-        {plotted.map((p, i) => (
-          <g key={p.id}>
-            {p.average != null && <circle cx={xAt(i)} cy={yAt(p.average)} r="3.5" fill="var(--chart-2)" />}
-            {p.mine != null && <circle cx={xAt(i)} cy={yAt(p.mine)} r="4" fill="var(--background)" stroke="var(--primary)" strokeWidth="2.5" />}
-            <text x={xAt(i)} y={height - bottom + 16} textAnchor="end" fill="var(--foreground)" fontSize="11" transform={`rotate(-32 ${xAt(i)} ${height - bottom + 16})`}>
-              {p.label.length > 22 ? `${p.label.slice(0, 21)}…` : p.label}
-            </text>
-          </g>
-        ))}
+        <path className={draw ? "chart-draw" : undefined} pathLength={1} d={path(segments((p) => p.mine))} fill="none" stroke="var(--primary)" strokeWidth="2.5" />
+        {plotted.map((p, i) => {
+          const y = p.mine != null ? yAt(p.mine) : p.average != null ? yAt(p.average) : top + plotH / 2;
+          return (
+            <g key={p.id}>
+              {p.average != null && <circle cx={xAt(i)} cy={yAt(p.average)} r="3.5" fill="var(--chart-2)" />}
+              {p.mine != null && <circle cx={xAt(i)} cy={yAt(p.mine)} r="4" fill="var(--background)" stroke="var(--primary)" strokeWidth="2.5" />}
+              <circle
+                cx={xAt(i)}
+                cy={y}
+                r="22"
+                fill="transparent"
+                className="cursor-pointer"
+                role="button"
+                tabIndex={0}
+                aria-label={p.label}
+                aria-pressed={picked === p.id}
+                onClick={() => setPicked(p.id)}
+                onPointerDown={() => setPicked(p.id)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setPicked(p.id);
+                  }
+                }}
+              />
+            </g>
+          );
+        })}
       </svg>
+      <p className="mt-2 min-h-11 text-base font-medium text-primary" aria-live="polite">
+        {chosen ? chosen.label : ""}
+      </p>
     </div>
   );
 }

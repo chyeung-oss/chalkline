@@ -1,5 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 
+HTMLCanvasElement.prototype.getContext = () => null;
+HTMLCanvasElement.prototype.toDataURL = () => "";
+
 Object.defineProperty(window, "scrollTo", {
   writable: true,
   value: () => {},
