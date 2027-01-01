@@ -8,8 +8,10 @@ import {
   canPreviewClasswork,
   CLASSWORK_QUESTION_MAX,
   CLASSWORK_QUESTION_MIN,
+  MARKING_ROWS_FAILED,
   classworkIdle,
   classworkResult,
+  classworkUnmarkedReason,
   grokApiKey,
   isMcChoice,
   type ClassworkKind,
@@ -135,10 +137,15 @@ export const getClassworkLive = createServerFn({ method: "POST" })
         }),
       };
     });
+    const unmarkedNotes = rows.flatMap((row) => row.done ? row.answers.filter((answer) => !answer.mark).map((answer) => answer.note) : []);
+    const markingMessage = grokApiKey()
+      ? (unmarkedNotes.some((note) => note?.trim()) ? classworkUnmarkedReason(unmarkedNotes) : null)
+      : AI_KEY_MISSING;
     return {
       title: set.data.title,
       aiReady: grokApiKey() != null,
       aiMessage: grokApiKey() ? null : AI_KEY_MISSING,
+      markingMessage,
       questions: (questions.data ?? []).map((question) => ({
         id: question.id,
         position: question.position,
@@ -167,8 +174,12 @@ export const setClassworkMark = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ context, data }) => {
     mustTeach(context);
+    const current = await context.supabase.from("classwork_answers").select("mark,mark_note,marked_by").eq("id", data.answerId).maybeSingle();
+    if (current.error || !current.data) throw new Error("Could not change that mark.");
+    const keepNote = current.data.marked_by === "ai" && Boolean(current.data.mark);
     const saved = await context.supabase.from("classwork_answers").update({
       mark: data.mark,
+      mark_note: keepNote ? current.data.mark_note : null,
       marked_by: "teacher",
       marked_at: new Date().toISOString(),
     }).eq("id", data.answerId);
@@ -198,6 +209,7 @@ export const getClassworkDoing = createServerFn({ method: "POST" })
           id: set.data.id,
           title: set.data.title,
           submitted: false,
+          markingMessage: null as string | null,
           questions: (questions.data ?? []).map((question) => ({
             id: question.id,
             position: question.position,
@@ -233,28 +245,34 @@ export const getClassworkDoing = createServerFn({ method: "POST" })
     }
     const answers = await context.supabase.from("classwork_answers").select("question_id,response,ink,mark,mark_note").eq("attempt_id", attempt.data!.id);
     if (answers.error) throw new Error("Could not load that classwork.");
+    const submitted = Boolean(attempt.data?.submitted_at);
+    const mapped = (questions.data ?? []).map((question) => {
+      const hit = (answers.data ?? []).find((row) => row.question_id === question.id);
+      return {
+        id: question.id,
+        position: question.position,
+        kind: question.kind as ClassworkKind,
+        prompt: question.prompt,
+        image: question.image,
+        choices: Array.isArray(question.choices) ? question.choices.filter((choice): choice is string => typeof choice === "string") : [],
+        response: hit?.response ?? "",
+        ink: hit?.ink ?? null,
+        mark: (hit?.mark ?? null) as ClassworkMark | null,
+        note: hit?.mark_note ?? null,
+      };
+    });
+    const unmarked = mapped.filter((question) => !question.mark);
     return {
       preview: false as const,
       sets: sets.data ?? [],
       set: {
         id: set.id,
         title: set.title,
-        submitted: Boolean(attempt.data?.submitted_at),
-        questions: (questions.data ?? []).map((question) => {
-          const hit = (answers.data ?? []).find((row) => row.question_id === question.id);
-          return {
-            id: question.id,
-            position: question.position,
-            kind: question.kind as ClassworkKind,
-            prompt: question.prompt,
-            image: question.image,
-            choices: Array.isArray(question.choices) ? question.choices.filter((choice): choice is string => typeof choice === "string") : [],
-            response: hit?.response ?? "",
-            ink: hit?.ink ?? null,
-            mark: (hit?.mark ?? null) as ClassworkMark | null,
-            note: hit?.mark_note ?? null,
-          };
-        }),
+        submitted,
+        markingMessage: submitted && unmarked.length
+          ? classworkUnmarkedReason(unmarked.map((question) => question.note), grokApiKey() ? undefined : AI_KEY_MISSING)
+          : null,
+        questions: mapped,
       },
     };
   });
@@ -329,20 +347,31 @@ export const saveClassworkAnswers = createServerFn({ method: "POST" })
       submitted_at: data.submit ? now : null,
     }).eq("id", attempt.data!.id);
     if (touched.error) throw new Error("Could not save those answers.");
-    if (data.submit) await markSubmittedClasswork(context, attempt.data!.id, data.setId);
-    return { ok: true as const, marked: grokApiKey() != null, message: grokApiKey() ? null : AI_KEY_MISSING };
+    const marking = data.submit ? await markSubmittedClasswork(context, attempt.data!.id) : { message: null };
+    return { ok: true as const, marked: marking.message == null && grokApiKey() != null, message: marking.message };
   });
+
+async function recordMarkFailure(context: { supabase: any }, answerId: string, note: string) {
+  await context.supabase.rpc("record_classwork_mark_failure", { p_answer_id: answerId, p_note: note });
+}
 
 async function markSubmittedClasswork(
   context: { supabase: any },
   attemptId: string,
-  _setId: string,
-) {
-  if (!grokApiKey()) return;
+): Promise<{ message: string | null }> {
+  const missing = !grokApiKey();
   const rows = await context.supabase.rpc("classwork_marking_rows", { p_attempt_id: attemptId });
-  if (rows.error) return;
+  if (rows.error) {
+    await context.supabase.rpc("record_classwork_attempt_mark_failure", { p_attempt_id: attemptId, p_note: MARKING_ROWS_FAILED });
+    return { message: MARKING_ROWS_FAILED };
+  }
+  let message: string | null = missing ? AI_KEY_MISSING : null;
   for (const row of rows.data ?? []) {
     if (!row.answer_id || row.marked_by === "teacher") continue;
+    if (missing) {
+      await recordMarkFailure(context, row.answer_id, AI_KEY_MISSING);
+      continue;
+    }
     const marked = await markClassworkAnswer({
       kind: row.kind,
       prompt: row.prompt,
@@ -352,9 +381,18 @@ async function markSubmittedClasswork(
       questionImage: row.image,
       ink: row.ink,
     });
-    if (!marked) continue;
-    await context.supabase.rpc("apply_classwork_ai_mark", { p_answer_id: row.answer_id, p_mark: marked.mark, p_note: marked.note });
+    if (!marked.ok) {
+      message = marked.message;
+      await recordMarkFailure(context, row.answer_id, marked.message);
+      continue;
+    }
+    const saved = await context.supabase.rpc("apply_classwork_ai_mark", { p_answer_id: row.answer_id, p_mark: marked.mark, p_note: marked.note });
+    if (saved.error) {
+      message = "The mark could not be saved.";
+      await recordMarkFailure(context, row.answer_id, message);
+    }
   }
+  return { message };
 }
 
 export const markClassworkNow = createServerFn({ method: "POST" })
@@ -362,11 +400,12 @@ export const markClassworkNow = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ setId: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
     mustTeach(context);
-    if (!grokApiKey()) return { ok: false as const, message: AI_KEY_MISSING };
     const attempts = await context.supabase.from("classwork_attempts").select("id").eq("set_id", data.setId).not("submitted_at", "is", null);
     if (attempts.error) throw new Error("Could not mark that classwork.");
+    let message: string | null = grokApiKey() ? null : AI_KEY_MISSING;
     for (const attempt of attempts.data ?? []) {
-      await markSubmittedClasswork(context, attempt.id, data.setId);
+      const marked = await markSubmittedClasswork(context, attempt.id);
+      if (marked.message) message = marked.message;
     }
-    return { ok: true as const, message: null };
+    return { ok: message == null, message };
   });

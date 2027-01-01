@@ -6,6 +6,13 @@ export const CLASSWORK_QUESTION_MIN = 1;
 export const CLASSWORK_QUESTION_MAX = 8;
 export const CLASSWORK_PREVIEW_EMAIL = ICON_TESTER_EMAIL;
 export const AI_KEY_MISSING = "The AI key is not set yet.";
+export const MARKING_ROWS_FAILED = "The marking answers could not be loaded.";
+export const GROK_MARK_FAILED = "Grok could not mark this answer.";
+export const GROK_MARK_UNREADABLE = "Grok did not return a mark.";
+export const GROK_UNREACHABLE = "Grok could not be reached.";
+export const MARK_NOT_FINISHED = "This answer has not been marked yet.";
+export const WRONG_NOTE_FALLBACK = "This answer is wrong.";
+export const PARTIAL_NOTE_FALLBACK = "This answer is incomplete.";
 
 export type ClassworkKind = "mc" | "short" | "long";
 export type ClassworkMark = "right" | "wrong" | "partial";
@@ -86,7 +93,34 @@ export function classworkMarkWord(mark: ClassworkMark | null | undefined): strin
   if (mark === "right") return "Right";
   if (mark === "wrong") return "Wrong";
   if (mark === "partial") return "Partial";
-  return "Waiting";
+  return "Not marked";
+}
+
+export function classworkMarkNote(mark: ClassworkMark, note: string | null | undefined): string {
+  const trimmed = note?.trim() ?? "";
+  if (trimmed) return trimmed;
+  if (mark === "wrong") return WRONG_NOTE_FALLBACK;
+  if (mark === "partial") return PARTIAL_NOTE_FALLBACK;
+  return "";
+}
+
+export function classworkResultNote(mark: ClassworkMark | null | undefined, note: string | null | undefined): string {
+  if (mark === "wrong") return `What was wrong: ${classworkMarkNote(mark, note)}`;
+  if (mark === "partial") return `What was incomplete: ${classworkMarkNote(mark, note)}`;
+  if (mark === "right") {
+    const trimmed = note?.trim() ?? "";
+    return trimmed ? `Comment: ${trimmed}` : "";
+  }
+  return note?.trim() || MARK_NOT_FINISHED;
+}
+
+export function classworkFailureText(message: string): string {
+  return message.replace(/Bearer\s+\S+/gi, "Bearer [removed]").replace(/xai-[A-Za-z0-9_-]+/g, "[removed]");
+}
+
+export function classworkUnmarkedReason(notes: Array<string | null | undefined>, fallback = MARK_NOT_FINISHED): string {
+  const hit = notes.map((note) => note?.trim()).find((note): note is string => Boolean(note));
+  return hit || fallback;
 }
 
 export function classworkExportText(input: {
@@ -110,8 +144,9 @@ export function classworkExportText(input: {
     if (question.kind === "long") lines.push(question.ink ? "Written work: image included" : "Written work: —");
     else lines.push(`Your answer: ${question.response || "—"}`);
     lines.push(`Result: ${classworkMarkWord(question.mark)}`);
-    if (question.kind === "long") lines.push(`Step comments: ${question.note?.trim() || "—"}`);
-    else if (question.note?.trim()) lines.push(`Comment: ${question.note.trim()}`);
+    const resultNote = classworkResultNote(question.mark, question.note);
+    if (resultNote) lines.push(resultNote);
+    else if (question.kind === "long") lines.push("Step comments: —");
     lines.push("");
   }
   return lines.join("\n").trim() + "\n";
@@ -130,9 +165,8 @@ export function classworkExportHtml(input: {
   }>;
 }): string {
   const blocks = input.questions.map((question) => {
-    const comments = question.kind === "long"
-      ? `<p>Step comments: ${escapeHtml(question.note?.trim() || "—")}</p>`
-      : question.note?.trim() ? `<p>Comment: ${escapeHtml(question.note.trim())}</p>` : "";
+    const resultNote = classworkResultNote(question.mark, question.note);
+    const comments = resultNote ? `<p>${escapeHtml(resultNote)}</p>` : question.kind === "long" ? `<p>Step comments: —</p>` : "";
     const answer = question.kind === "long"
       ? (question.ink ? `<p>Written work</p><img alt="Written work for question ${question.position}" src="${question.ink}" />` : `<p>Written work: —</p>`)
       : `<p>Your answer: ${escapeHtml(question.response?.trim() || "—")}</p>`;

@@ -107,6 +107,8 @@ export type Database = {
       paper_stats: { Args: { p_class_id: string }; Returns: Json };
       touch_last_seen: { Args: Record<PropertyKey, never>; Returns: string | null };
       apply_classwork_ai_mark: { Args: { p_answer_id: string; p_mark: string; p_note: string }; Returns: undefined };
+      record_classwork_mark_failure: { Args: { p_answer_id: string; p_note: string }; Returns: undefined };
+      record_classwork_attempt_mark_failure: { Args: { p_attempt_id: string; p_note: string }; Returns: undefined };
       classwork_marking_rows: { Args: { p_attempt_id: string }; Returns: { answer: string; answer_id: string | null; choices: Json | null; image: string | null; ink: string | null; kind: string; marked_by: string | null; prompt: string; question_id: string; response: string | null }[] };
     };
     Enums: { [_ in never]: never };
