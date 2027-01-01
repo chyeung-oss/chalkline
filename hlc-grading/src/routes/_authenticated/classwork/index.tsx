@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { getClassworkAiStatus, getClassworkLive, listClasswork, markClassworkNow, saveClasswork, setClassworkMark } from "@/lib/classwork.functions";
-import { canOpenClassworkDoing, startClassworkQuestions, type ClassworkDraftQuestion, type ClassworkMark } from "@/lib/classwork";
+import { canOpenClassworkDoing, classworkMarkWord, classworkResultNote, classworkUnmarkedReason, startClassworkQuestions, type ClassworkDraftQuestion, type ClassworkMark } from "@/lib/classwork";
 import { blockedClassworkPath } from "@/lib/classroom";
 import { useAppState } from "@/lib/app-state";
 import { ClassworkQuestions } from "@/components/classwork-questions";
@@ -109,6 +109,7 @@ function ClassworkPage() {
     <div className="space-y-6">
       <PageHeader title="Classwork" subtitle="Upload an image of each question before a lesson. Only the teacher and math can open classwork." />
       {ai.data && !ai.data.ready ? <p className="rounded-md border bg-card px-4 py-3 text-sm">{ai.data.message}</p> : null}
+      {live.data?.markingMessage && live.data.markingMessage !== ai.data?.message ? <p className="rounded-md border bg-card px-4 py-3 text-sm">{live.data.markingMessage}</p> : null}
       {!classId ? <Empty>Choose a class first.</Empty> : (
         <>
           <Section title="Add classwork" note="Start with one question. Add or delete questions as needed. Upload the question image. Keep the answer or marking notes for grading. Types are MC, short answer, and long question.">
@@ -171,7 +172,10 @@ function ClassworkPage() {
                   <Group title="Never opened the app" names={live.data.groups.neverOpened} />
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" onClick={() => void markNowFn({ data: { setId: setId! } }).then(() => qc.invalidateQueries({ queryKey: ["classwork-live", classId, setId] }))}>Mark waiting answers</Button>
+                  <Button type="button" variant="outline" onClick={() => void markNowFn({ data: { setId: setId! } }).then(async (result) => {
+                    if (result.message) toast.error(result.message);
+                    await qc.invalidateQueries({ queryKey: ["classwork-live", classId, setId] });
+                  }).catch((error) => toast.error(error instanceof Error ? error.message : "Could not mark that classwork."))}>Mark waiting answers</Button>
                   {setId ? <Link to="/classwork/do" search={{ set: setId }} className="inline-flex min-h-11 items-center rounded-md border px-4 text-sm">Preview doing page</Link> : null}
                 </div>
                 <div className="overflow-x-auto">
@@ -189,12 +193,12 @@ function ClassworkPage() {
                         <tr key={student.studentId} className="border-b align-top">
                           <td className="py-2 pr-3">{student.classLabel} {student.classNumber}. {student.name}</td>
                           <td className="py-2 pr-3">{student.neverOpenedApp ? "Never opened the app" : student.idle ? "Idle" : student.done ? "Done" : student.openedWork ? "Opened" : "Not done"}</td>
-                          <td className="py-2 pr-3">{student.result === "right" ? "Right" : student.result === "wrong" ? "Wrong" : student.done ? "Waiting" : "—"}</td>
+                          <td className="py-2 pr-3">{student.result === "right" ? "Right" : student.result === "wrong" ? "Wrong" : student.done ? classworkUnmarkedReason(student.answers.map((answer) => answer.note), live.data.markingMessage ?? undefined) : "—"}</td>
                           <td className="py-2">
                             <div className="space-y-2">
                               {student.answers.map((answer, index) => (
                                 <div key={answer.questionId} className="flex flex-wrap items-center gap-2">
-                                  <span>Q{index + 1}: {answer.mark ? `(${answer.mark})` : answer.ink ? "Handwritten" : answer.response || "—"}{answer.note ? ` ${answer.note}` : ""}</span>
+                                  <span>Q{index + 1}: {answer.mark ? classworkMarkWord(answer.mark) : answer.ink ? "Handwritten" : answer.response || "—"}{answer.mark || answer.note ? ` ${classworkResultNote(answer.mark, answer.note)}` : ""}</span>
                                   {answer.ink ? <img src={answer.ink} alt={`Written work for question ${index + 1}`} className="h-16 rounded-md border" /> : null}
                                   {answer.answerId ? (
                                     <>

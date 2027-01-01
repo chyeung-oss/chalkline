@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { addClassworkQuestion, AI_KEY_MISSING, canAddClassworkQuestion, canOpenClassworkDoing, canRemoveClassworkQuestion, CLASSWORK_QUESTION_MAX, CLASSWORK_QUESTION_MIN, CLASSWORK_QUESTION_START, classworkExportHtml, classworkExportText, classworkIdle, classworkResult, grokApiKey, parseGrokMark, removeClassworkQuestion, startClassworkQuestions } from "@/lib/classwork";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addClassworkQuestion, AI_KEY_MISSING, canAddClassworkQuestion, canOpenClassworkDoing, canRemoveClassworkQuestion, CLASSWORK_QUESTION_MAX, CLASSWORK_QUESTION_MIN, CLASSWORK_QUESTION_START, classworkExportHtml, classworkExportText, classworkFailureText, classworkIdle, classworkMarkWord, classworkResult, classworkResultNote, GROK_MARK_FAILED, GROK_MARK_UNREADABLE, GROK_UNREACHABLE, grokApiKey, MARK_NOT_FINISHED, MARKING_ROWS_FAILED, parseGrokMark, removeClassworkQuestion, startClassworkQuestions } from "@/lib/classwork";
+import { markClassworkAnswer } from "@/lib/classwork-mark";
 import { coalescedClients, inkPoint, inkPoints, predictedClients } from "@/lib/ink";
 
 describe("classwork", () => {
@@ -27,7 +28,7 @@ describe("classwork", () => {
     expect(classworkIdle(null, null, null)).toBe(false);
   });
 
-  it("treats a missing AI key as waiting, and reads a Grok mark", () => {
+  it("treats a missing AI key as unmarked with a reason, and reads a Grok mark", () => {
     expect(grokApiKey({})).toBeNull();
     expect(grokApiKey({ XAI_API_KEY: "  " })).toBeNull();
     expect(AI_KEY_MISSING).toBe("The AI key is not set yet.");
@@ -35,6 +36,14 @@ describe("classwork", () => {
     expect(classworkResult(["right", "right"])).toBe("right");
     expect(classworkResult(["right", "wrong"])).toBe("wrong");
     expect(classworkResult(["right", null])).toBe("waiting");
+    expect(classworkMarkWord(null)).toBe("Not marked");
+    expect(classworkResultNote("wrong", "Chose D. The answer is C.")).toBe("What was wrong: Chose D. The answer is C.");
+    expect(classworkResultNote("partial", "Missed the final line.")).toBe("What was incomplete: Missed the final line.");
+    expect(classworkResultNote("wrong", "")).toBe("What was wrong: This answer is wrong.");
+    expect(classworkResultNote("partial", null)).toBe("What was incomplete: This answer is incomplete.");
+    expect(classworkResultNote(null, null)).toBe(MARK_NOT_FINISHED);
+    expect(classworkResultNote(null, AI_KEY_MISSING)).toBe(AI_KEY_MISSING);
+    expect(classworkFailureText("Bearer secret-value and xai-abc123")).toBe("Bearer [removed] and [removed]");
   });
 
   it("exports each question, the written work image, the mark, and long-question step comments", () => {
@@ -51,7 +60,7 @@ describe("classwork", () => {
     expect(text).toContain("Question 2");
     expect(text).toContain("Written work: image included");
     expect(text).toContain("Result: Partial");
-    expect(text).toContain("Step comments: Used even numbers. Missed the final line.");
+    expect(text).toContain("What was incomplete: Used even numbers. Missed the final line.");
     const html = classworkExportHtml({
       title: "Lesson 1",
       questions: [
@@ -62,7 +71,7 @@ describe("classwork", () => {
     expect(html).toContain("Your answer: A");
     expect(html).toContain("data:image/png;base64,aa");
     expect(html).toContain("Result: Partial");
-    expect(html).toContain("Step comments: Missed the final line.");
+    expect(html).toContain("What was incomplete: Missed the final line.");
   });
 
   it("keeps handwriting inside the writing area and uses coalesced and predicted points", () => {
@@ -100,7 +109,8 @@ describe("classwork", () => {
     expect(readFileSync("src/routes/_authenticated/classwork/index.tsx", "utf8")).toContain("Previous classwork");
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("Previous classwork");
     expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("Export result");
-    expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("Step comments:");
+    expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("classworkResultNote");
+    expect(readFileSync("src/lib/classwork.ts", "utf8")).toContain("What was wrong:");
   });
 
   it("starts classwork with one question and keeps at least one", () => {
@@ -142,5 +152,66 @@ describe("classwork", () => {
     expect(migration).toContain("classwork_keys");
     expect(readFileSync("supabase/migrations/20261224131500_handwritten_classwork.sql", "utf8")).toContain("add column if not exists image");
     expect(readFileSync("supabase/migrations/20261224131500_handwritten_classwork.sql", "utf8")).not.toMatch(/update\s+public\.scores/i);
+    expect(source).toContain("record_classwork_mark_failure");
+    expect(source).toContain("record_classwork_attempt_mark_failure");
+    expect(source).toContain("MARKING_ROWS_FAILED");
+    expect(source).toContain("That classwork is already done.");
+    expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).toContain("markingMessage");
+    expect(readFileSync("src/routes/_authenticated/classwork/index.tsx", "utf8")).toContain("markingMessage");
+    expect(readFileSync("src/routes/_authenticated/classwork/index.tsx", "utf8")).toContain("setClassworkMark");
+    expect(readFileSync("src/routes/_authenticated/classwork/index.tsx", "utf8")).not.toContain("Waiting");
+    expect(readFileSync("src/routes/_authenticated/classwork/do.tsx", "utf8")).not.toContain("Waiting");
+    expect(readFileSync("supabase/migrations/20270101030000_classwork_mark_failure.sql", "utf8")).toContain("record_classwork_mark_failure");
+    expect(readFileSync("supabase/migrations/20270101030000_classwork_mark_failure.sql", "utf8")).not.toMatch(/update\s+public\.scores/i);
+  });
+});
+
+describe("classwork Grok marking", () => {
+  const originalKey = process.env["XAI_API_KEY"];
+
+  afterEach(() => {
+    if (originalKey === undefined) delete process.env["XAI_API_KEY"];
+    else process.env["XAI_API_KEY"] = originalKey;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("returns a missing-key reason without calling Grok", async () => {
+    delete process.env["XAI_API_KEY"];
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(markClassworkAnswer({ kind: "mc", prompt: "Q", answer: "C", response: "D" })).resolves.toEqual({ ok: false, message: AI_KEY_MISSING });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("returns Right or Wrong with a note, and a safe failure when Grok fails", async () => {
+    process.env["XAI_API_KEY"] = "test-key";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      output: [{ content: [{ text: '{"mark":"wrong","note":"Chose D. The answer is C."}' }] }],
+    }), { status: 200 })));
+    await expect(markClassworkAnswer({ kind: "mc", prompt: "Q", answer: "C", response: "D" })).resolves.toEqual({
+      ok: true,
+      mark: "wrong",
+      note: "Chose D. The answer is C.",
+    });
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 503 })));
+    await expect(markClassworkAnswer({ kind: "short", prompt: "Q", answer: "5", response: "-5" })).resolves.toEqual({
+      ok: false,
+      message: `${GROK_MARK_FAILED} (503)`,
+    });
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ output: [] }), { status: 200 })));
+    await expect(markClassworkAnswer({ kind: "short", prompt: "Q", answer: "5", response: "-5" })).resolves.toEqual({
+      ok: false,
+      message: GROK_MARK_UNREADABLE,
+    });
+
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network"); }));
+    await expect(markClassworkAnswer({ kind: "long", prompt: "Q", answer: "steps", response: "Handwritten" })).resolves.toEqual({
+      ok: false,
+      message: GROK_UNREACHABLE,
+    });
+    expect(MARKING_ROWS_FAILED).toBe("The marking answers could not be loaded.");
   });
 });

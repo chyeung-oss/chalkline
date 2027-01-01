@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { getClassworkDoing, saveClassworkAnswers, touchClasswork } from "@/lib/classwork.functions";
-import { canOpenClassworkDoing, classworkExportHtml, classworkExportText, classworkMarkWord, type ClassworkKind } from "@/lib/classwork";
+import { canOpenClassworkDoing, classworkExportHtml, classworkExportText, classworkMarkWord, classworkResultNote, type ClassworkKind } from "@/lib/classwork";
 import { blockedClassworkPath } from "@/lib/classroom";
 import { McChoices } from "@/components/mc-choices";
 import { ShortAnswer } from "@/components/short-answer";
@@ -72,7 +72,8 @@ function ClassworkDoingPage() {
       },
     }),
     onSuccess: async (result) => {
-      toast.success(result.message ?? "Answers saved.");
+      if (result.message) toast.error(result.message);
+      else toast.success("Answers saved.");
       await doing.refetch();
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not save those answers."),
@@ -165,7 +166,7 @@ function ClassworkDoingPage() {
         </div>
       )}
       {doing.data.set.submitted ? (
-        <Section title="Result" note={marked ? "Each question, the answer, and the mark. A long question also shows the step comments." : "Marking waits until the answers are marked."}>
+        <Section title="Result" note={marked ? "Each question shows Right or Wrong, and what was wrong. A partial mark says what was incomplete." : (doing.data.set.markingMessage ?? "This answer has not been marked yet.")}>
           <div className="space-y-4">
             {doing.data.set.questions.map((question) => (
               <div key={question.id} className="rounded-md border p-3">
@@ -180,7 +181,7 @@ function ClassworkDoingPage() {
                   <p className="mt-2 text-sm">Your answer: {question.response || "—"}</p>
                 )}
                 <p className="mt-2 text-sm">Result: {classworkMarkWord(question.mark)}</p>
-                {question.kind === "long" ? <p className="text-sm">Step comments: {question.note?.trim() || "—"}</p> : question.note ? <p className="text-sm">Comment: {question.note}</p> : null}
+                {classworkResultNote(question.mark, question.note) ? <p className="text-sm">{classworkResultNote(question.mark, question.note)}</p> : null}
               </div>
             ))}
             {marked ? <Button type="button" onClick={() => void exportResult()}>Export result</Button> : null}
